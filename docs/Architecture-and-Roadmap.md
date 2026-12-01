@@ -120,13 +120,18 @@ erDiagram
 
 - **Pipe Name**: `\\.\pipe\KryvnixAntivirusPipe`
 - **Framing**: 4-byte little-endian `uint32` payload length prefix followed by UTF-8 JSON object.
-- **Message Types**:
-  - `ping` / `get_status` -> returns engine version, service health, real-time module states, active DB version.
-  - `start_scan` (`Quick`, `Full`, `Custom`, `targets[]`) -> streams `scan_progress` frames and `detection_found` frames until `scan_completed`.
-  - `pause_scan` / `resume_scan` / `cancel_scan` -> controls active scan job.
-  - `quarantine_file` / `restore_file` / `delete_quarantine` -> executes privileged vault operations.
-  - `set_realtime_config` -> toggles File Monitor, Process Monitor, Network Shield, Behavior Detection, and Exclusion list.
-  - `apply_update` -> verifies Ed25519 signature and applies atomic SQLite signature package update.
+- **Message Types** (one connection may carry many request/response frames; the server handles each client on its own thread):
+  - **Implemented**
+    - `ping` -> `{"ok":true,"pong":true,"engine":"KryvnixNativeCpp","engineVersion":...}`.
+    - `get_status` -> `{"ok":true,"engineVersion","databaseVersion","uptimeSeconds","requestsServed","mode"}`.
+    - `scan_file` `{"path":"<utf-8 path>"}` -> `{"ok":true,"infected":bool,"threatName","sha256","entropy","size"}` or `{"ok":false,"error":"file_not_found|file_too_large|..."}` (files above 256 MB are refused).
+    - Any other command -> `{"ok":false,"error":"unknown_command"}`.
+  - **Planned (not implemented yet)**
+    - `start_scan` (`Quick`, `Full`, `Custom`, `targets[]`) -> streams `scan_progress` frames and `detection_found` frames until `scan_completed`.
+    - `pause_scan` / `resume_scan` / `cancel_scan` -> controls active scan job.
+    - `quarantine_file` / `restore_file` / `delete_quarantine` -> executes privileged vault operations.
+    - `set_realtime_config` -> toggles File Monitor, Process Monitor, Network Shield, Behavior Detection, and Exclusion list.
+    - `apply_update` -> verifies Ed25519 signature and applies atomic SQLite signature package update.
 
 ## 4. 10-Phase Roadmap Checklist
 
