@@ -1,8 +1,12 @@
-; Kryvnix Antivirus v2.0.0 — Inno Setup Windows Installer Script
-; Build with Inno Setup 6 (iscc installer\KryvnixAntivirus.iss)
+; Kryvnix Antivirus — Inno Setup Windows Installer Script (Inno Setup 6)
+; Build tu thu muc goc du an, sau khi publish vao publish\win-x64:
+;   iscc installer\KryvnixAntivirus.iss
+;   iscc "/DMyAppVersion=3.0.0" installer\KryvnixAntivirus.iss   (CI truyen phien ban tu tag)
 
 #define MyAppName "Kryvnix Antivirus"
-#define MyAppVersion "2.0.0"
+#ifndef MyAppVersion
+  #define MyAppVersion "2.0.0"
+#endif
 #define MyAppPublisher "Kryvnix Security"
 #define MyAppURL "https://github.com/0xshijn/Kryvnix-Antivirus"
 #define MyAppExeName "KryvnixAntivirus.exe"
@@ -30,21 +34,15 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a Desktop shortcut"; GroupDescription: "Additional icons:"
-Name: "contextmenu"; Description: "Add 'Scan with Kryvnix Antivirus' to Windows Explorer right-click menu"; GroupDescription: "Windows Integration:"
 
 [Files]
-Source: "..\..\Demo\Release-win-x64\KryvnixAntivirus.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\publish\win-x64\KryvnixAntivirus.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\engine\bin\kryvnix_engine.exe"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
+Source: "..\samples\*"; DestDir: "{app}\samples"; Flags: ignoreversion recursesubdirs
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
-
-[Registry]
-Root: HKCU; Subkey: "Software\Classes\*\shell\KryvnixAntivirusScan"; ValueType: string; ValueName: ""; ValueData: "Quét bằng Kryvnix Antivirus"; Flags: uninsdeletekey; Tasks: contextmenu
-Root: HKCU; Subkey: "Software\Classes\*\shell\KryvnixAntivirusScan\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" --scan ""%1"""; Flags: uninsdeletekey; Tasks: contextmenu
-Root: HKCU; Subkey: "Software\Classes\Directory\shell\KryvnixAntivirusScan"; ValueType: string; ValueName: ""; ValueData: "Quét bằng Kryvnix Antivirus"; Flags: uninsdeletekey; Tasks: contextmenu
-Root: HKCU; Subkey: "Software\Classes\Directory\shell\KryvnixAntivirusScan\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" --scan ""%1"""; Flags: uninsdeletekey; Tasks: contextmenu
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "Launch {#MyAppName}"; Flags: nowait postinstall skipifsilent

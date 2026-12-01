@@ -23,8 +23,14 @@ services:
       context: ./backend/KryvnixAntivirus.Api
     container_name: kryvnix-api
     restart: unless-stopped
+    environment:
+      Urls: http://0.0.0.0:8080
+      DatabasePath: /app/data/kryvnix_central.db
+      Cors__AllowedOrigins__0: http://localhost:3000
     ports:
       - "8080:8080"
+    volumes:
+      - kryvnix_api_data:/app/data
     depends_on:
       postgres:
         condition: service_healthy
@@ -51,3 +57,4 @@ services:
 
 volumes:
   kryvnix_pg_data:
+  kryvnix_api_data:

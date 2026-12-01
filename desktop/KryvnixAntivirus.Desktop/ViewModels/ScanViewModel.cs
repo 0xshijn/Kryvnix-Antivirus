@@ -18,6 +18,7 @@ public partial class ScanViewModel : ObservableObject
     private readonly ILocalDatabaseService _db;
     private readonly IAppStateService _appState;
     private readonly IThreatIntelligenceService _threatIntel;
+    private readonly IDemoSampleService _demoSamples;
 
     [ObservableProperty] private ScanMode _selectedMode = ScanMode.Quick;
     [ObservableProperty] private bool _isScanning;
@@ -46,8 +47,10 @@ public partial class ScanViewModel : ObservableObject
         IQuarantineService quarantine,
         ILocalDatabaseService db,
         IAppStateService appState,
-        IThreatIntelligenceService threatIntel)
+        IThreatIntelligenceService threatIntel,
+        IDemoSampleService demoSamples)
     {
+        _demoSamples = demoSamples;
         _scanner = scanner;
         _quarantine = quarantine;
         _db = db;
@@ -107,8 +110,9 @@ public partial class ScanViewModel : ObservableObject
     {
         using var dialog = new WinForms.FolderBrowserDialog
         {
-            Description = "Chọn thư mục cần quét mã độc",
-            UseDescriptionForTitle = true
+            Description = "Chọn thư mục cần quét (chỉ thư mục trong DemoSamples)",
+            UseDescriptionForTitle = true,
+            InitialDirectory = DemoSandbox.Root
         };
         if (dialog.ShowDialog() == WinForms.DialogResult.OK && !string.IsNullOrWhiteSpace(dialog.SelectedPath))
         {
@@ -122,7 +126,8 @@ public partial class ScanViewModel : ObservableObject
     {
         var dialog = new OpenFileDialog
         {
-            Title = "Chọn tệp tin cần quét",
+            Title = "Chọn tệp tin cần quét (chỉ tệp trong DemoSamples)",
+            InitialDirectory = DemoSandbox.Root,
             Multiselect = true,
             Filter = "Tất cả tệp (*.*)|*.*"
         };
@@ -136,13 +141,19 @@ public partial class ScanViewModel : ObservableObject
         }
     }
 
-    public void AddTargetPath(string path)
+    public bool AddTargetPath(string path)
     {
-        if (string.IsNullOrWhiteSpace(path)) return;
+        if (string.IsNullOrWhiteSpace(path)) return false;
+        if (!DemoSandbox.IsInside(path))
+        {
+            StatusBanner = DemoSandbox.RefusalMessage;
+            return false;
+        }
         if (!CustomTargets.Contains(path, StringComparer.OrdinalIgnoreCase))
         {
             CustomTargets.Add(path);
         }
+        return true;
     }
 
     [RelayCommand]
@@ -162,6 +173,12 @@ public partial class ScanViewModel : ObservableObject
             return;
         }
 
+        if (SelectedMode != ScanMode.Custom)
+        {
+            // Demo Sandbox: Quick/Full scan only the sample folder; make sure it exists and is complete.
+            await DemoSandbox.EnsureSamplesAsync(_demoSamples);
+        }
+
         DetectedThreats.Clear();
         HasCompletedSummary = false;
         FilesScanned = 0;
@@ -169,8 +186,8 @@ public partial class ScanViewModel : ObservableObject
         ProgressPercent = 0;
         StatusBanner = SelectedMode switch
         {
-            ScanMode.Quick => "Đang thực hiện Quét nhanh các khu vực trọng yếu...",
-            ScanMode.Full => "Đang thực hiện Quét toàn bộ hệ thống...",
+            ScanMode.Quick => "Đang thực hiện Quét nhanh thư mục mẫu DemoSamples...",
+            ScanMode.Full => "Đang thực hiện Quét toàn bộ thư mục mẫu DemoSamples...",
             _ => $"Đang quét {CustomTargets.Count} vị trí tùy chỉnh..."
         };
 
@@ -223,7 +240,15 @@ public partial class ScanViewModel : ObservableObject
     private async Task QuarantineThreatAsync(DetectionItem? item)
     {
         if (item is null) return;
-        await _quarantine.QuarantineFileAsync(item);
+        try
+        {
+            await _quarantine.QuarantineFileAsync(item);
+        }
+        catch (Exception ex)
+        {
+            StatusBanner = ex.Message;
+            return;
+        }
         item.ActionTaken = "Quarantined";
         DetectedThreats.Remove(item);
         StatusBanner = $"Đã mã hóa AES-256-GCM và chuyển {item.FileName} vào Khu cách ly.";
@@ -234,12 +259,24 @@ public partial class ScanViewModel : ObservableObject
     private async Task QuarantineAllAsync()
     {
         var items = DetectedThreats.ToList();
+        int done = 0;
+        string? lastError = null;
         foreach (var item in items)
         {
-            await _quarantine.QuarantineFileAsync(item);
-            DetectedThreats.Remove(item);
+            try
+            {
+                await _quarantine.QuarantineFileAsync(item);
+                DetectedThreats.Remove(item);
+                done++;
+            }
+            catch (Exception ex)
+            {
+                lastError = ex.Message;
+            }
         }
-        StatusBanner = $"Đã cách ly an toàn {items.Count} mối đe dọa.";
+        StatusBanner = lastError is null
+            ? $"Đã cách ly an toàn {done} mối đe dọa."
+            : $"Đã cách ly {done}/{items.Count} mối đe dọa. Lỗi: {lastError}";
         await _appState.RefreshGlobalStateAsync();
     }
 
@@ -247,6 +284,11 @@ public partial class ScanViewModel : ObservableObject
     private async Task DeleteThreatFileAsync(DetectionItem? item)
     {
         if (item is null) return;
+        if (!DemoSandbox.IsInside(item.FilePath))
+        {
+            StatusBanner = DemoSandbox.FileOperationRefusalMessage;
+            return;
+        }
         try
         {
             if (File.Exists(item.FilePath))
@@ -315,15 +357,34 @@ public partial class ScanViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private async Task CreateAndScanDemoSamplesAsync()
+    {
+        if (IsScanning) return;
+
+        try
+        {
+            var folder = await _demoSamples.GenerateAsync();
+            CustomTargets.Clear();
+            CustomTargets.Add(folder);
+            SelectedMode = ScanMode.Custom;
+        }
+        catch (Exception ex)
+        {
+            StatusBanner = $"Không thể tạo bộ mẫu thử: {ex.Message}";
+            return;
+        }
+
+        await StartSelectedScanAsync();
+    }
+
+    [RelayCommand]
     private async Task CreateAndScanSafeEicarTestAsync()
     {
         if (IsScanning) return;
 
-        // Create a harmless Kryvnix YARA test sample (avoids collision with Windows Defender auto-deleting EICAR on disk)
-        var demoDir = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "KryvnixAntivirus",
-            "TestDemo");
+        // Harmless Kryvnix YARA-style test sample, written INSIDE the demo sandbox only.
+        var demoDir = DemoSandbox.Root;
+        DemoSandbox.MarkGenerating();
         Directory.CreateDirectory(demoDir);
         var samplePath = Path.Combine(demoDir, "kryvnix_eicar_demo.bin");
         await File.WriteAllTextAsync(samplePath, "KRYVNIX-SIMULATED-THREAT-MARKER :: Harmless detection & AES-256-GCM quarantine test sample.");
