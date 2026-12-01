@@ -14,3 +14,6 @@ target_include_directories(kryvnix_engine PRIVATE include)
 if(WIN32)
     target_compile_definitions(kryvnix_engine PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX _UNICODE UNICODE)
 endif()
+
+find_package(Threads REQUIRED)
+target_link_libraries(kryvnix_engine PRIVATE Threads::Threads)
