@@ -55,9 +55,9 @@
                     <Grid Margin="0,8">
                         <StackPanel>
                             <TextBlock Text="Khởi động cùng Windows" Style="{StaticResource BodyTextStyle}" FontWeight="Medium" />
-                            <TextBlock Text="Tự động kích hoạt Kryvnix Antivirus khi đăng nhập hệ điều hành." Style="{StaticResource SecondaryTextStyle}" />
+                            <TextBlock Text="Không khả dụng trong bản demo (ứng dụng không ghi Registry)." Style="{StaticResource SecondaryTextStyle}" />
                         </StackPanel>
-                        <CheckBox Style="{StaticResource KryvnixToggleSwitch}" IsChecked="{Binding StartWithWindows, Mode=TwoWay}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                        <CheckBox Style="{StaticResource KryvnixToggleSwitch}" IsChecked="{Binding StartWithWindows, Mode=TwoWay}" IsEnabled="False" ToolTip="Không khả dụng trong bản demo" HorizontalAlignment="Right" VerticalAlignment="Center" />
                     </Grid>
 
                     <Border Height="1" Background="#1E2B3C" Margin="0,4" />
@@ -85,9 +85,9 @@
                     <Grid Margin="0,8">
                         <StackPanel>
                             <TextBlock Text="Tích hợp menu chuột phải Windows Explorer (&quot;Quét bằng Kryvnix Antivirus&quot;)" Style="{StaticResource BodyTextStyle}" FontWeight="Medium" />
-                            <TextBlock Text="Đăng ký vào HKCU (không cần Admin) để quét nhanh bất kỳ tệp hoặc thư mục nào." Style="{StaticResource SecondaryTextStyle}" />
+                            <TextBlock Text="Không khả dụng trong bản demo (ứng dụng không ghi Registry)." Style="{StaticResource SecondaryTextStyle}" />
                         </StackPanel>
-                        <CheckBox Style="{StaticResource KryvnixToggleSwitch}" IsChecked="{Binding EnableContextMenuIntegration, Mode=TwoWay}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                        <CheckBox Style="{StaticResource KryvnixToggleSwitch}" IsChecked="{Binding EnableContextMenuIntegration, Mode=TwoWay}" IsEnabled="False" ToolTip="Không khả dụng trong bản demo" HorizontalAlignment="Right" VerticalAlignment="Center" />
                     </Grid>
 
                     <Border Height="1" Background="#1E2B3C" Margin="0,4" />
@@ -95,7 +95,7 @@
                     <Grid Margin="0,8">
                         <StackPanel>
                             <TextBlock Text="Bảo vệ chống giả mạo (Tamper Protection) &amp; Khóa DPAPI" Style="{StaticResource BodyTextStyle}" FontWeight="Medium" />
-                            <TextBlock Text="Kho cách ly AES-256-GCM được bảo vệ bằng Windows DPAPI (ProtectedData) gắn theo người dùng." Style="{StaticResource SecondaryTextStyle}" />
+                            <TextBlock Text="Khi bật: yêu cầu xác nhận trước khi tắt Bảo vệ thời gian thực. Kho cách ly AES-256-GCM được bảo vệ bằng Windows DPAPI." Style="{StaticResource SecondaryTextStyle}" />
                         </StackPanel>
                         <CheckBox Style="{StaticResource KryvnixToggleSwitch}" IsChecked="{Binding EnableTamperProtection, Mode=TwoWay}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                     </Grid>
@@ -195,7 +195,7 @@
                     </StackPanel>
 
                     <StackPanel Margin="0,8,0,6">
-                        <TextBlock Text="VirusTotal v3 API Key (tùy chọn cho tra cứu Threat Intelligence — mặc định dùng MalwareBazaar)" Style="{StaticResource SecondaryTextStyle}" Margin="0,0,0,5" />
+                        <TextBlock Text="VirusTotal v3 API Key (tùy chọn cho tra cứu Threat Intelligence — mặc định dùng CIRCL hashlookup)" Style="{StaticResource SecondaryTextStyle}" Margin="0,0,0,5" />
                         <TextBox Style="{StaticResource KryvnixTextBox}" Text="{Binding VirusTotalApiKey, Mode=TwoWay}" />
                     </StackPanel>
 

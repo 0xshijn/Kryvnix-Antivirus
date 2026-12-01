@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.IO;
 using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -15,10 +16,15 @@ public partial class RealtimeProtectionViewModel : ObservableObject
     private readonly ILocalDatabaseService _db;
     private readonly IAppStateService _appState;
     private readonly ISystemSecurityGuardService _systemGuard;
+    private readonly IMasterSwitchGuard _masterGuard;
     private bool _suppressSave;
 
     [ObservableProperty] private bool _isRefreshingGuards;
     [ObservableProperty] private string _guardStatusMessage = string.Empty;
+    [ObservableProperty] private string _networkBlocklistSummary = string.Empty;
+    public string SandboxFolder => DemoSandbox.Root;
+    public string DemoSandboxNote => "Bản demo chỉ giám sát thư mục mẫu DemoSamples. Hãy sao chép/thả tệp vào thư mục này để xem phát hiện thời gian thực.";
+    public string DisabledInDemoTooltip => DemoSandbox.DisabledInDemoTooltip;
 
     public ObservableCollection<ProcessMonitorItem> RunningProcesses { get; } = [];
     public ObservableCollection<StartupGuardItem> StartupEntries { get; } = [];
@@ -51,8 +57,10 @@ public partial class RealtimeProtectionViewModel : ObservableObject
         IRealtimeProtectionService realtime,
         ILocalDatabaseService db,
         IAppStateService appState,
-        ISystemSecurityGuardService systemGuard)
+        ISystemSecurityGuardService systemGuard,
+        IMasterSwitchGuard masterGuard)
     {
+        _masterGuard = masterGuard;
         _realtime = realtime;
         _db = db;
         _appState = appState;
@@ -73,13 +81,17 @@ public partial class RealtimeProtectionViewModel : ObservableObject
         MonitoredPaths.Clear();
         foreach (var p in _realtime.MonitoredPaths) MonitoredPaths.Add(p);
 
+        var settings = await _db.LoadSettingsAsync();
+        var blocklist = NetworkBlocklist.Build(settings.NetworkBlocklistEntries);
+        NetworkBlocklistSummary = $"Danh sách chặn Network Shield: {blocklist.Count} địa chỉ IP (chỉ phát hiện & cảnh báo, không chặn lưu lượng).";
+
         var exclusions = await _db.GetExclusionsAsync();
         Exclusions.Clear();
         foreach (var ex in exclusions) Exclusions.Add(ex);
 
         if (LiveMonitorLogs.Count == 0)
         {
-            LiveMonitorLogs.Add($"[{DateTime.Now:HH:mm:ss}] Cảm biến FileSystemWatcher sẵn sàng ({MonitoredPaths.Count} thư mục được bảo vệ).");
+            LiveMonitorLogs.Add($"[{DateTime.Now:HH:mm:ss}] Cảm biến FileSystemWatcher sẵn sàng (thư mục mẫu DemoSamples, gồm thư mục con).");
         }
 
         if (RunningProcesses.Count == 0 && StartupEntries.Count == 0)
@@ -114,32 +126,25 @@ public partial class RealtimeProtectionViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task TerminateProcessAsync(ProcessMonitorItem? item)
+    private void OpenSampleFolder()
     {
-        if (item is null) return;
-        var ok = await _systemGuard.TerminateProcessAsync(item.Pid);
-        GuardStatusMessage = ok
-            ? $"Đã chấm dứt tiến trình {item.ProcessName} (PID {item.Pid})."
-            : $"Không thể dừng tiến trình {item.ProcessName} (có thể cần quyền Administrator).";
-        if (ok)
+        try
         {
-            RunningProcesses.Remove(item);
+            Directory.CreateDirectory(DemoSandbox.Root);
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{DemoSandbox.Root}\"") { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            GuardStatusMessage = $"Không thể mở thư mục mẫu: {ex.Message}";
         }
     }
 
+    // Demo Sandbox: process termination and startup-entry removal are disabled (buttons are disabled in the view as well).
     [RelayCommand]
-    private void RemoveStartupEntry(StartupGuardItem? item)
-    {
-        if (item is null || !item.CanRemove) return;
-        var ok = _systemGuard.RemoveHkcuStartupEntry(item.Name);
-        GuardStatusMessage = ok
-            ? $"Đã gỡ mục khởi động '{item.Name}' khỏi Registry HKCU."
-            : $"Không thể gỡ mục khởi động '{item.Name}'.";
-        if (ok)
-        {
-            StartupEntries.Remove(item);
-        }
-    }
+    private void TerminateProcess(ProcessMonitorItem? item) => GuardStatusMessage = $"{DemoSandbox.DisabledInDemoTooltip}: không dừng tiến trình.";
+
+    [RelayCommand]
+    private void RemoveStartupEntry(StartupGuardItem? item) => GuardStatusMessage = $"{DemoSandbox.DisabledInDemoTooltip}: không sửa Registry.";
 
     private void ApplyStateToProperties(RealtimeProtectionState st)
     {
@@ -177,7 +182,21 @@ public partial class RealtimeProtectionViewModel : ObservableObject
         await _appState.RefreshGlobalStateAsync();
     }
 
-    partial void OnIsMasterEnabledChanged(bool value) => _ = PersistStateAsync();
+    partial void OnIsMasterEnabledChanged(bool value) => _ = OnMasterChangedAsync(value);
+
+    private async Task OnMasterChangedAsync(bool value)
+    {
+        if (_suppressSave) return;
+        if (!value && !await _masterGuard.ConfirmDisableAsync())
+        {
+            // Tamper Protection: user declined, put the switch back without persisting.
+            _suppressSave = true;
+            try { IsMasterEnabled = true; }
+            finally { _suppressSave = false; }
+            return;
+        }
+        await PersistStateAsync();
+    }
     partial void OnFileMonitorEnabledChanged(bool value) => _ = PersistStateAsync();
     partial void OnProcessMonitorEnabledChanged(bool value) => _ = PersistStateAsync();
     partial void OnNetworkShieldEnabledChanged(bool value) => _ = PersistStateAsync();

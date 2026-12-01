@@ -17,6 +17,7 @@ public partial class DashboardViewModel : ObservableObject
     private readonly ILocalDatabaseService _db;
     private readonly IAppStateService _appState;
     private readonly IRealtimeProtectionService _realtime;
+    private readonly IMasterSwitchGuard _masterGuard;
     private bool _suppressRealtimeWrite;
 
     [ObservableProperty] private ProtectionState _protectionState = ProtectionState.Protected;
@@ -59,8 +60,10 @@ public partial class DashboardViewModel : ObservableObject
     public DashboardViewModel(
         ILocalDatabaseService db,
         IAppStateService appState,
-        IRealtimeProtectionService realtime)
+        IRealtimeProtectionService realtime,
+        IMasterSwitchGuard masterGuard)
     {
+        _masterGuard = masterGuard;
         _db = db;
         _appState = appState;
         _realtime = realtime;
@@ -82,6 +85,15 @@ public partial class DashboardViewModel : ObservableObject
 
     private async Task ToggleMasterRealtimeAsync(bool enabled)
     {
+        if (!enabled && !await _masterGuard.ConfirmDisableAsync())
+        {
+            // Tamper Protection: user declined, put the switch back without re-triggering the toggle.
+            _suppressRealtimeWrite = true;
+            try { IsRealtimeMasterEnabled = true; }
+            finally { _suppressRealtimeWrite = false; }
+            return;
+        }
+
         var st = _realtime.CurrentState;
         st.IsMasterEnabled = enabled;
         await _realtime.UpdateStateAsync(st);

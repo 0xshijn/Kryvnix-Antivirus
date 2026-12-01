@@ -151,11 +151,19 @@
                         </StackPanel>
 
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <Button Command="{Binding CreateAndScanDemoSamplesCommand}"
+                                    Style="{StaticResource KryvnixSecondaryButton}"
+                                    IsEnabled="{Binding IsScanning, Converter={StaticResource InverseBool}}"
+                                    Margin="0,0,10,0"
+                                    ToolTip="Tạo bộ mẫu thử vô hại (sạch + mô phỏng mối đe dọa) trong %LOCALAPPDATA%\KryvnixAntivirus\DemoSamples và quét tùy chỉnh ngay">
+                                <TextBlock Text="Tạo bộ mẫu &amp; quét thử" />
+                            </Button>
+
                             <Button Command="{Binding CreateAndScanSafeEicarTestCommand}"
                                     Style="{StaticResource KryvnixSecondaryButton}"
                                     IsEnabled="{Binding IsScanning, Converter={StaticResource InverseBool}}"
                                     Margin="0,0,10,0"
-                                    ToolTip="Tạo tệp kiểm thử chuẩn quốc tế EICAR vô hại và quét thử nghiệm ngay">
+                                    ToolTip="Tạo một tệp đánh dấu kiểm thử của Kryvnix (không phải chuỗi EICAR thật, để Windows Defender không xóa) và quét thử ngay">
                                 <TextBlock Text="Thử nghiệm EICAR" />
                             </Button>
 

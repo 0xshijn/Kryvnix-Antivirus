@@ -29,11 +29,16 @@
                             <TextBlock Text="{Binding UpdateStatusText}" Style="{StaticResource SecondaryTextStyle}" Margin="0,4,0,0" />
                         </StackPanel>
 
-                        <Button Grid.Column="2"
-                                Content="Kiểm tra &amp; Cập nhật ngay"
-                                Command="{Binding CheckAndUpdateCommand}"
-                                Style="{StaticResource KryvnixPrimaryButton}"
-                                VerticalAlignment="Center" />
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Content="Chỉ kiểm tra"
+                                    Command="{Binding CheckOnlyCommand}"
+                                    IsEnabled="{Binding IsUpdating, Converter={StaticResource InverseBool}}"
+                                    Style="{StaticResource KryvnixSecondaryButton}"
+                                    Margin="0,0,10,0" />
+                            <Button Content="Kiểm tra &amp; Cập nhật ngay"
+                                    Command="{Binding CheckAndUpdateCommand}"
+                                    Style="{StaticResource KryvnixPrimaryButton}" />
+                        </StackPanel>
                     </Grid>
 
                     <ProgressBar Style="{StaticResource KryvnixProgressBar}"
@@ -91,6 +96,14 @@
                     <StackPanel VerticalAlignment="Center">
                         <TextBlock Text="Lịch kiểm tra cập nhật tự động" Style="{StaticResource CardTitleStyle}" />
                         <TextBlock Text="Gói chữ ký được kiểm tra toàn vẹn bằng chữ ký số Ed25519 và áp dụng qua SQLite transaction an toàn." Style="{StaticResource SecondaryTextStyle}" Margin="0,3,0,0" />
+                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                            <TextBlock Text="{Binding PinnedKeyFingerprint, StringFormat='Khóa máy chủ đã ghim (SHA-256, 16 ký tự đầu): {0}'}" Style="{StaticResource SecondaryTextStyle}" VerticalAlignment="Center" />
+                            <Button Content="Đặt lại khóa đã ghim"
+                                    Command="{Binding ResetPinnedKeyCommand}"
+                                    IsEnabled="{Binding HasPinnedKey}"
+                                    Style="{StaticResource KryvnixSecondaryButton}"
+                                    Margin="12,0,0,0" />
+                        </StackPanel>
                     </StackPanel>
                     <ComboBox Style="{StaticResource KryvnixComboBox}"
                               ItemsSource="{Binding AutoUpdateOptions}"
@@ -121,7 +134,8 @@
                                                 <Border Background="#153729" CornerRadius="6" Padding="8,2" Margin="10,0,0,0">
                                                     <TextBlock Text="{Binding SignaturesAdded, StringFormat='+{0:N0} chữ ký'}" FontSize="11.5" Foreground="#4ADE80" />
                                                 </Border>
-                                                <Border Background="#14293D" CornerRadius="6" Padding="8,2" Margin="6,0,0,0">
+                                                <Border Background="#14293D" CornerRadius="6" Padding="8,2" Margin="6,0,0,0"
+                                                        Visibility="{Binding VerifiedEd25519, Converter={StaticResource BoolToVis}}">
                                                     <TextBlock Text="Ed25519 Verified" FontSize="11" Foreground="#38BDF8" />
                                                 </Border>
                                             </StackPanel>
