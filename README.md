@@ -1,4 +1,4 @@
-# Kryvnix Antivirus v2.0 — Bản demo Endpoint Security cho Windows
+# Kryvnix Antivirus v3.0 — Bản demo Endpoint Security cho Windows
 
 <p align="center">
   <strong>Ứng dụng demo bảo vệ máy trạm Windows (WPF / .NET 10) kèm Native Engine C++20, Backend ASP.NET Core 10 (REST + SignalR + JWT) và Admin Console React + TypeScript.</strong>
@@ -9,6 +9,7 @@
   <img alt="C++20" src="https://img.shields.io/badge/Engine-C%2B%2B20%20Named%20Pipe-00599C?style=flat-square&logo=cplusplus" />
   <img alt="React TypeScript" src="https://img.shields.io/badge/Admin-React%2019%20%2B%20TypeScript-61DAFB?style=flat-square&logo=react" />
   <img alt="Tests" src="https://img.shields.io/badge/tests-54%20xUnit-22C55E?style=flat-square" />
+  <a href="https://github.com/0xshijn/Kryvnix-Antivirus/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/0xshijn/Kryvnix-Antivirus?style=flat-square&label=release" /></a>
 </p>
 
 > [!IMPORTANT]
@@ -29,9 +30,36 @@ Vào trang **[Releases](https://github.com/0xshijn/Kryvnix-Antivirus/releases/la
 
 ---
 
+## Có gì mới trong v3.0
+
+Chi tiết đầy đủ: **[Release v3.0.0](https://github.com/0xshijn/Kryvnix-Antivirus/releases/tag/v3.0.0)**.
+
+1. **Demo Sandbox (an toàn cho máy)**: chỉ quét, theo dõi và cách ly trong thư mục `DemoSamples`; không ghi Registry, không dừng tiến trình.
+2. **Bộ 9 tệp mẫu vô hại** và nút **"Tạo bộ mẫu & quét thử"** để thử từng lớp phát hiện.
+3. **Cập nhật chữ ký thật**: tải từ Backend, xác minh chữ ký số Ed25519, tự cập nhật theo lịch.
+4. **Process Monitor, Behavior Detection (chống ransomware), Network Shield** hoạt động thật (chỉ cảnh báo); **Tamper Protection** hỏi xác nhận trước khi tắt bảo vệ.
+5. **Đồng bộ Backend**: heartbeat 60 giây, quét từ xa từ Admin Console, gửi báo cáo phát hiện.
+6. **Native Engine C++ đa luồng** với lệnh `scan_file`.
+7. **Backend bắt buộc đăng nhập JWT** (Admin / Standard); **Admin Console** có màn hình đăng nhập.
+8. **Phát hành tự động**: đẩy tag là có bộ cài, exe, zip và SHA256SUMS.
+
+> [!WARNING]
+> **Thay đổi không tương thích với v2.0:** API cần đăng nhập (endpoint sửa dữ liệu cần quyền Admin), định dạng `/updates/latest` thay đổi, và app chỉ quét thư mục `DemoSamples`.
+
+### Lịch sử phiên bản
+
+| Phiên bản | Ngày | Nội dung chính |
+|---|---|---|
+| [v3.0.0](https://github.com/0xshijn/Kryvnix-Antivirus/releases/tag/v3.0.0) | 01/12/2026 | Demo Sandbox, dữ liệu mẫu, cập nhật chữ ký thật, các module bảo vệ chạy thật, CI phát hành tự động |
+| [v2.0.0](https://github.com/0xshijn/Kryvnix-Antivirus/releases/tag/v2.0.0) | 25/11/2026 | Full Enterprise Suite: Authenticode, DPAPI Vault, AI PE Classifier, C++ Engine, Backend API, Admin Console |
+| [v1.0.0](https://github.com/0xshijn/Kryvnix-Antivirus/releases/tag/v1.0.0) | 25/11/2026 | Bản đầu tiên: app desktop Fluent Dark, quét đa luồng, bảo vệ thời gian thực, khu cách ly AES-256-GCM, tài khoản cục bộ |
+
+---
+
 ## Mục lục
 
 - [Tải về](#tải-về)
+- [Có gì mới trong v3.0](#có-gì-mới-trong-v30)
 - [Giao diện](#giao-diện)
 - [Chế độ Demo Sandbox](#chế-độ-demo-sandbox)
 - [Dữ liệu mẫu để quét](#dữ-liệu-mẫu-để-quét)
