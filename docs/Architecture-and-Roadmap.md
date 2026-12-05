@@ -275,7 +275,7 @@ erDiagram
         text severity
         text detection_method
         integer heuristic_score
-        integer file_size "created by the app; missing from the .sql file"
+        integer file_size
         text action_taken
         text detected_at
     }

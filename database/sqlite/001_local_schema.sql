@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS detections (
     severity TEXT NOT NULL,
     detection_method TEXT NOT NULL,
     heuristic_score INTEGER NOT NULL DEFAULT 0,
+    file_size INTEGER NOT NULL DEFAULT 0,
     action_taken TEXT NOT NULL,
     detected_at TEXT NOT NULL
 );
@@ -62,7 +63,7 @@ CREATE TABLE IF NOT EXISTS activity_events (
     event_type TEXT NOT NULL,
     title TEXT NOT NULL,
     description TEXT NOT NULL,
-    severity TEXT NOT NULL DEFAULT 'Info',
+    severity TEXT NOT NULL DEFAULT 'Low',
     is_read INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL
 );
