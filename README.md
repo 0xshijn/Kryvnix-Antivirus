@@ -171,7 +171,338 @@ REST API + JWT (phân quyền Admin / Standard) + SignalR hub `/hubs/security`, 
 └──────────────────────────┘                            └──────────────────────────────┘
 ```
 
-Chi tiết ERD và giao thức IPC: [docs/Architecture-and-Roadmap.md](docs/Architecture-and-Roadmap.md).
+### Sơ đồ dữ liệu (ERD)
+
+Dự án có 3 nơi lưu dữ liệu. Nét liền là khóa ngoại thật; nét đứt là quan hệ logic (chỉ khớp theo giá trị, không có ràng buộc FK). Bấm vào từng mục để xem sơ đồ.
+
+<details open>
+<summary><b>CSDL cục bộ của Desktop Agent</b> — SQLite, đang chạy (<a href="database/sqlite/001_local_schema.sql">001_local_schema.sql</a>)</summary>
+
+```mermaid
+erDiagram
+    SCAN_SESSIONS |o..o{ DETECTIONS : "discovers (scan_session_id)"
+    MALWARE_SIGNATURES |o..o{ DETECTIONS : "matches by sha256"
+
+    MALWARE_SIGNATURES {
+        integer id PK
+        text sha256 UK
+        text threat_name
+        text category
+        text severity
+        text package_version
+        text added_at
+    }
+
+    SCAN_SESSIONS {
+        text id PK
+        text scan_mode
+        text target_path
+        integer files_scanned
+        integer threats_found
+        integer duration_ms
+        text status
+        text started_at
+        text completed_at "nullable"
+    }
+
+    DETECTIONS {
+        text id PK
+        text scan_session_id "nullable, logical ref to SCAN_SESSIONS"
+        text file_name
+        text file_path
+        text sha256
+        text threat_name
+        text category
+        text severity
+        text detection_method
+        integer heuristic_score
+        integer file_size
+        text action_taken
+        text detected_at
+    }
+
+    QUARANTINE_ITEMS {
+        text id PK
+        text original_name
+        text original_path
+        text vault_file_path
+        text threat_name
+        text category
+        text severity
+        text sha256
+        integer file_size
+        text nonce_base64 "AES-256-GCM nonce"
+        text tag_base64 "AES-256-GCM auth tag"
+        text status
+        text quarantined_at
+    }
+
+    ACTIVITY_EVENTS {
+        text id PK
+        text event_type
+        text title
+        text description
+        text severity
+        integer is_read
+        text created_at
+    }
+
+    EXCLUSIONS {
+        text id PK
+        text exclusion_type
+        text value UK
+        text reason
+        text added_at
+    }
+
+    UPDATE_HISTORY {
+        text id PK
+        text version
+        integer signatures_added
+        integer total_signatures
+        integer verified_ed25519
+        text changelog
+        text installed_at
+    }
+
+    APP_SETTINGS {
+        text key PK
+        text value
+    }
+
+    SYNC_QUEUE {
+        integer id PK
+        text endpoint
+        text payload_json
+        integer retry_count
+        text created_at
+    }
+
+    LOCAL_USERS {
+        text id PK
+        text full_name
+        text username UK "COLLATE NOCASE"
+        text email UK "COLLATE NOCASE"
+        text password_hash
+        text role
+        text created_at
+        text last_login_at "nullable"
+    }
+```
+
+</details>
+
+<details>
+<summary><b>CSDL của Backend API</b> — SQLite, đang chạy (tạo trong <code>CentralStore.InitializeAsync</code>, <a href="backend/KryvnixAntivirus.Api/Program.cs">Program.cs</a>)</summary>
+
+```mermaid
+erDiagram
+    DEVICES |o..o{ DETECTIONS : "reports (device_id)"
+    DEVICES |o..o{ REMOTE_COMMANDS : "receives (device_id)"
+    SIGNATURES |o..o{ DETECTIONS : "matches by sha256"
+    YARA_RULES |o..o{ DETECTIONS : "triggers by rule_name"
+    USERS |o..o{ AUDIT_LOGS : "actor (username)"
+
+    USERS {
+        text id PK
+        text username UK
+        text email UK
+        text full_name
+        text role
+        text password_hash
+        text created_at
+    }
+
+    DEVICES {
+        text device_id PK
+        text hostname
+        text os_version
+        text agent_version
+        text db_version
+        integer realtime_enabled
+        text status
+        text last_heartbeat
+    }
+
+    SIGNATURES {
+        integer id PK
+        text sha256 UK
+        text threat_name
+        text category
+        text severity
+        text added_at
+    }
+
+    YARA_RULES {
+        integer id PK
+        text rule_name UK
+        text category
+        text severity
+        text rule_source
+        integer enabled
+        text updated_at
+    }
+
+    DETECTIONS {
+        text id PK
+        text device_id "logical ref to DEVICES"
+        text file_name
+        text file_path
+        text sha256
+        text threat_name
+        text category
+        text severity
+        text detection_method
+        integer heuristic_score
+        text action_taken
+        text detected_at
+    }
+
+    AUDIT_LOGS {
+        integer id PK
+        text actor "free-text actor name"
+        text action
+        text details
+        text created_at
+    }
+
+    REMOTE_COMMANDS {
+        integer id PK
+        text device_id "logical ref to DEVICES"
+        text command
+        integer consumed
+        text created_at
+    }
+```
+
+</details>
+
+<details>
+<summary><b>CSDL trung tâm</b> — PostgreSQL 16, thiết kế mục tiêu, chưa nối vào backend (<a href="database/postgres/001_initial_schema.sql">001_initial_schema.sql</a>)</summary>
+
+```mermaid
+erDiagram
+    USERS |o--o{ AUDIT_LOGS : performs
+    DEVICES |o--o{ AUDIT_LOGS : "is subject of"
+    DEVICES ||--o{ SCAN_SESSIONS : runs
+    DEVICES ||--o{ DETECTIONS : reports
+    DEVICES ||--o{ QUARANTINE_RECORDS : isolates
+    SCAN_SESSIONS |o--o{ DETECTIONS : discovers
+    UPDATE_PACKAGES |o--o{ MALWARE_SIGNATURES : bundles
+    MALWARE_SIGNATURES |o..o{ DETECTIONS : "matches by sha256"
+    YARA_RULES |o..o{ DETECTIONS : "triggers by rule_name"
+
+    USERS {
+        uuid id PK
+        varchar username UK
+        varchar email UK
+        text password_hash
+        varchar role "Admin | Analyst | Viewer | Standard"
+        boolean is_active
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    DEVICES {
+        uuid id PK
+        varchar device_code UK
+        varchar hostname
+        varchar os_version
+        varchar agent_version
+        varchar db_version
+        boolean realtime_enabled
+        varchar status
+        timestamptz last_heartbeat_at
+        timestamptz registered_at
+    }
+
+    UPDATE_PACKAGES {
+        varchar version PK
+        int signature_count
+        int yara_count
+        char sha256_digest
+        text ed25519_signature
+        text changelog
+        timestamptz published_at
+    }
+
+    MALWARE_SIGNATURES {
+        bigserial id PK
+        char sha256 UK
+        varchar threat_name
+        varchar category "Trojan | Ransomware | Spyware | Worm | Backdoor | Adware | Other"
+        varchar severity "Critical | High | Medium | Low"
+        varchar package_version FK "nullable, ON DELETE SET NULL"
+        timestamptz added_at
+    }
+
+    YARA_RULES {
+        bigserial id PK
+        varchar rule_name UK
+        varchar category
+        varchar severity
+        text rule_source
+        boolean enabled
+        timestamptz updated_at
+    }
+
+    SCAN_SESSIONS {
+        uuid id PK
+        uuid device_id FK "ON DELETE CASCADE"
+        varchar scan_mode "Quick | Full | Custom | Realtime"
+        text target_path
+        int files_scanned
+        int threats_found
+        bigint duration_ms
+        varchar status
+        timestamptz started_at
+        timestamptz completed_at "nullable"
+    }
+
+    DETECTIONS {
+        uuid id PK
+        uuid device_id FK "ON DELETE CASCADE"
+        uuid scan_session_id FK "nullable, ON DELETE SET NULL"
+        text file_path
+        char sha256
+        varchar threat_name
+        varchar category
+        varchar severity
+        varchar detection_method
+        int heuristic_score
+        varchar action_taken
+        timestamptz detected_at
+    }
+
+    QUARANTINE_RECORDS {
+        uuid id PK
+        uuid device_id FK "ON DELETE CASCADE"
+        varchar original_name
+        text original_path
+        varchar vault_file_name
+        varchar threat_name
+        varchar category
+        varchar severity
+        char sha256
+        bigint file_size
+        varchar encryption_alg "default AES-256-GCM"
+        varchar status
+        timestamptz quarantined_at
+    }
+
+    AUDIT_LOGS {
+        bigserial id PK
+        uuid user_id FK "nullable, ON DELETE SET NULL"
+        uuid device_id FK "nullable, ON DELETE SET NULL"
+        varchar action
+        jsonb details
+        timestamptz created_at
+    }
+```
+
+</details>
+
+Ghi chú chi tiết về ERD và giao thức IPC: [docs/Architecture-and-Roadmap.md](docs/Architecture-and-Roadmap.md).
 
 ---
 
