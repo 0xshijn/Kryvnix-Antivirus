@@ -8,9 +8,9 @@
 | :--- | :--- | :--- | :--- |
 | **`AnhDemo_Goc.jpg`** | Ảnh JPEG sạch nguyên bản (không phải tệp PE) | Mở xem ảnh bình thường | **AN TOÀN (Xanh · 0/100)** |
 | **`AnhDemo_GiaMao.jpg`** | **JPEG Polyglot Overlay**: Ảnh JPEG thật + tệp PE ẩn phía sau dấu `FF D9` (offset `0x8124`) | Mở xem ảnh y hệt `AnhDemo_Goc.jpg` | **ĐÁNG NGỜ (Vàng)** — Bước 2 bóc trần PE ẩn sau ảnh |
-| **`AnhDemo.jpg.exe`** | Đuôi giả kép `.jpg.exe`, gắn **icon ảnh**, nén bằng **UPX 5.2.1** (`UPX0 RawSize=0`, `UPX1 H > 7.2`) | Hiện biểu tượng ảnh; bấm mở hiện hộp thoại thông báo vô hại | **ĐÁNG NGỜ (Vàng)** — Bước 1, 2, 3 phát hiện đuôi kép & UPX |
+| **`AnhDemo.jpg.exe`** | Đuôi giả kép `.jpg.exe`, gắn **icon ảnh**, nén **UPX 5.2.1** + nhúng sẵn ảnh gốc trong tài nguyên `RCDATA` | Hiện biểu tượng ảnh; **bấm đúp mở thẳng ảnh gốc y như thật** (kỹ thuật decoy) | **ĐÁNG NGỜ (Vàng)** — Bước 1, 2, 3 phát hiện đuôi kép & UPX |
 | **`TaiLieu_GiaMao.pdf`** | **PDF Polyglot Overlay**: Tài liệu PDF 1.4 thật + tệp PE ẩn sau dấu `%%EOF` (offset `0x430`) | Mở xem trang hóa đơn PDF bình thường | **ĐÁNG NGỜ (Vàng)** — Bước 2 bóc trần PE ẩn sau PDF |
-| **`HoaDon_Thang12.pdf.exe`** | Đuôi giả kép `.pdf.exe`, gắn **icon PDF đỏ**, nén bằng **UPX 5.2.1** | Hiện biểu tượng PDF đỏ; bấm mở hiện thông báo vô hại | **ĐÁNG NGỜ (Vàng)** — Khớp trực tiếp ví dụ hóa đơn giả |
+| **`HoaDon_Thang12.pdf.exe`** | Đuôi giả kép `.pdf.exe`, gắn **icon PDF đỏ**, nén **UPX 5.2.1** + nhúng sẵn file PDF hóa đơn trong `RCDATA` | Hiện biểu tượng PDF đỏ; **bấm đúp mở thẳng trang hóa đơn PDF y như thật** | **ĐÁNG NGỜ (Vàng)** — Khớp trực tiếp ví dụ hóa đơn giả |
 | **`Demo_YARA_Signature.exe`** | Tệp PE chứa chuỗi chữ ký `DEMO_MALWARE_SIGNATURE` | In thông báo vô hại ra console | **NGUY HIỂM (Đỏ)** — Bước 6 khớp luật YARA `Demo_Malware_Signature` |
 | **`Demo_Injection_YARA.exe`** | Bảng Import PE thật chứa `OpenProcess`, `VirtualAllocEx`, `WriteProcessMemory`, `CreateRemoteThread`, `RegSetValueExA`, `IsDebuggerPresent` (nằm trong nhánh chết không bao giờ chạy) + chuỗi `powershell -enc`, `CurrentVersion\Run` | In thông báo vô hại ra console | **NGUY HIỂM (Đỏ)** — Bước 4 tô đỏ đủ bộ 3 API, Bước 5 lọc chuỗi, Bước 6 khớp cả 2 luật YARA |
 
