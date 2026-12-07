@@ -35,6 +35,9 @@
         <DataTemplate DataType="{x:Type vm:ScanViewModel}">
             <views:ScanView />
         </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:PeAnalyzerViewModel}">
+            <views:PeAnalyzerView />
+        </DataTemplate>
         <DataTemplate DataType="{x:Type vm:RealtimeProtectionViewModel}">
             <views:RealtimeProtectionView />
         </DataTemplate>
@@ -314,6 +317,26 @@
                                           Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"
                                           Width="17" Height="17" Stretch="Uniform" HorizontalAlignment="Center" />
                                     <TextBlock Grid.Column="1" Text="Quét virus" Margin="10,0,0,0" VerticalAlignment="Center"
+                                               Visibility="{Binding IsSidebarCollapsed, Converter={StaticResource InverseBoolToVis}}" />
+                                </Grid>
+                            </RadioButton>
+
+                            <!-- Phân tích PE (7 Bước) -->
+                            <RadioButton GroupName="MainNav"
+                                         Style="{StaticResource SidebarNavItemStyle}"
+                                         IsChecked="{Binding IsPeAnalyzerSelected, Mode=OneWay}"
+                                         Command="{Binding NavigateCommand}"
+                                         CommandParameter="{x:Static models:NavigationPage.PeAnalyzer}"
+                                         ToolTip="Phân tích PE (7 Bước)">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="26" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Path Data="{StaticResource IconPeAnalyze}"
+                                          Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"
+                                          Width="17" Height="17" Stretch="Uniform" HorizontalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Text="Phân tích PE (7 Bước)" Margin="10,0,0,0" VerticalAlignment="Center"
                                                Visibility="{Binding IsSidebarCollapsed, Converter={StaticResource InverseBoolToVis}}" />
                                 </Grid>
                             </RadioButton>

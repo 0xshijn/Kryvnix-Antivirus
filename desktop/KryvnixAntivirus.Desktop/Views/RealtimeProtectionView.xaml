@@ -31,6 +31,71 @@
                 </Grid>
             </Border>
 
+            <!-- Windows Defender Minifilter Architecture & Live Get-MpComputerStatus Card -->
+            <Border Style="{StaticResource KryvnixCardStyle}" Margin="0,16,0,0">
+                <StackPanel>
+                    <Grid Margin="0,0,0,10">
+                        <StackPanel>
+                            <TextBlock Text="Cơ chế Bảo vệ Thời gian thực trên Windows (Minifilter WdFilter.sys → MsMpEng.exe)" Style="{StaticResource SectionTitleStyle}" />
+                            <TextBlock Text="{Binding DefenderStatus.SummaryNote}" Style="{StaticResource SecondaryTextStyle}" Margin="0,2,0,0" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <Button Content="Mở Protection History" Command="{Binding OpenWindowsProtectionHistoryCommand}" Style="{StaticResource KryvnixSecondaryButton}" Padding="11,6" Margin="0,0,8,0" />
+                            <Button Content="Kiểm tra Get-MpComputerStatus" Command="{Binding RefreshSystemGuardsCommand}" Style="{StaticResource KryvnixSecondaryButton}" Padding="11,6" />
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- 4 Live Windows Kernel/Defender Indicators -->
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="10" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="10" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="10" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <Border Grid.Column="0" Background="#101925" BorderBrush="#233144" BorderThickness="1" CornerRadius="10" Padding="12,9">
+                            <StackPanel>
+                                <TextBlock Text="RealTimeProtectionEnabled" Style="{StaticResource MutedTextStyle}" FontSize="11" />
+                                <TextBlock Text="{Binding DefenderStatus.RealTimeProtectionEnabled, Converter={StaticResource BoolToActiveText}}"
+                                           Foreground="{Binding DefenderStatus.RealTimeProtectionEnabled, Converter={StaticResource BoolToActiveBrush}}"
+                                           FontSize="14" FontWeight="Bold" Margin="0,3,0,0" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Grid.Column="2" Background="#101925" BorderBrush="#233144" BorderThickness="1" CornerRadius="10" Padding="12,9">
+                            <StackPanel>
+                                <TextBlock Text="Minifilter (WdFilter.sys)" Style="{StaticResource MutedTextStyle}" FontSize="11" />
+                                <TextBlock Text="{Binding DefenderStatus.WdFilterLoaded, Converter={StaticResource BoolToActiveText}}"
+                                           Foreground="{Binding DefenderStatus.WdFilterLoaded, Converter={StaticResource BoolToActiveBrush}}"
+                                           FontSize="14" FontWeight="Bold" Margin="0,3,0,0" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Grid.Column="4" Background="#101925" BorderBrush="#233144" BorderThickness="1" CornerRadius="10" Padding="12,9">
+                            <StackPanel>
+                                <TextBlock Text="Scan Engine (MsMpEng.exe)" Style="{StaticResource MutedTextStyle}" FontSize="11" />
+                                <TextBlock Text="{Binding DefenderStatus.MsMpEngRunning, Converter={StaticResource BoolToActiveText}}"
+                                           Foreground="{Binding DefenderStatus.MsMpEngRunning, Converter={StaticResource BoolToActiveBrush}}"
+                                           FontSize="14" FontWeight="Bold" Margin="0,3,0,0" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Grid.Column="6" Background="#101925" BorderBrush="#233144" BorderThickness="1" CornerRadius="10" Padding="12,9">
+                            <StackPanel>
+                                <TextBlock Text="Chữ ký Defender / Sự kiện chặn" Style="{StaticResource MutedTextStyle}" FontSize="11" />
+                                <TextBlock FontSize="13" FontWeight="Bold" Foreground="#38BDF8" Margin="0,3,0,0" TextTrimming="CharacterEllipsis">
+                                    <Run Text="{Binding DefenderStatus.SignatureVersion}" /><Run Text=" (" /><Run Text="{Binding DefenderStatus.RecentThreatDetections}" /><Run Text=")" />
+                                </TextBlock>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
             <!-- 4 Protection Modules (2x2 Grid) -->
             <Grid Margin="0,16,0,0">
                 <Grid.RowDefinitions>

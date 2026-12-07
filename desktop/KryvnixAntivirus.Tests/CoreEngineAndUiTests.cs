@@ -370,4 +370,279 @@ public sealed class CoreEngineAndUiTests : IDisposable
         Assert.NotEmpty(procs);
         Assert.NotNull(startups);
     }
+
+    [Fact]
+    public async Task PeInspector_NotepadExe_ReturnsSafeWithMicrosoftSignature()
+    {
+        await _db.InitializeAsync();
+        var inspector = new StaticPeInspectorService(_db);
+        var notepadPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "notepad.exe");
+
+        var report = await inspector.InspectFileAsync(notepadPath);
+
+        Assert.True(report.Header.IsValidPe);
+        Assert.True(report.Header.HasMzSignature);
+        Assert.True(report.Header.HasPeSignature);
+        Assert.True(report.General.IsSigned, $"Expected notepad.exe to have valid Windows Authenticode signature, got {report.General.SignatureStatus}");
+        Assert.Equal(RiskVerdict.Safe, report.FinalVerdict);
+        Assert.Equal(0, report.RiskScore);
+        Assert.Empty(report.RiskIndicators);
+        Assert.NotEmpty(report.Sections);
+        Assert.Contains(report.Sections, s => s.Name.Equals(".text", StringComparison.OrdinalIgnoreCase));
+        Assert.False(string.IsNullOrWhiteSpace(report.ToMarkdownReport()));
+    }
+
+    [Fact]
+    public async Task PeInspector_FakePdfExePackedUpx_ReturnsSuspiciousYellowVerdict()
+    {
+        await _db.InitializeAsync();
+        var inspector = new StaticPeInspectorService(_db);
+
+        var bytes = BuildSyntheticPe(
+            timeDateStamp: 0, // 1970-01-01 abnormal compile time
+            sections:
+            [
+                ("UPX0", 0x1000, 65536, 0, 0, 0xE0000080u),          // RawSize = 0, VirtSize = 65536, RWX
+                ("UPX1", 0x11000, 4096, 4096, 0x400, 0xE0000040u)    // High entropy payload at offset 0x400
+            ],
+            payloadAt0x400: BuildHighEntropyBytes(4096, seed: 42));
+
+        var report = await inspector.InspectBytesAsync(
+            "HoaDon_Thang12.pdf.exe",
+            @"C:\Demo\HoaDon_Thang12.pdf.exe",
+            bytes,
+            isSigned: false);
+
+        Assert.True(report.Header.IsValidPe);
+        Assert.True(report.General.HasFakeDoubleExtension);
+        Assert.True(report.Header.HasAbnormalCompileTime);
+        Assert.Contains(report.Sections, s => s.Name == "UPX0" && s.IsEmptyOnDisk && s.IsPackerOrUnusualName);
+        Assert.Contains(report.Sections, s => s.Name == "UPX1" && s.Entropy >= 7.2 && s.IsRwx);
+        Assert.Equal(0, report.StrongCount);
+        Assert.Equal(RiskVerdict.Suspicious, report.FinalVerdict);
+    }
+
+    [Fact]
+    public async Task PeInspector_InjectionTripleAndYara_ReturnsDangerousRedVerdict()
+    {
+        await _db.InitializeAsync();
+        var inspector = new StaticPeInspectorService(_db);
+
+        var payloadText =
+            "VirtualAllocEx\0WriteProcessMemory\0CreateRemoteThread\0" +
+            "powershell -enc SQBFAFgA\0" +
+            @"Software\Microsoft\Windows\CurrentVersion\Run\0" +
+            "http://198.51.100.42/dropper.bin\0";
+        var payloadBytes = new byte[4096];
+        Encoding.ASCII.GetBytes(payloadText).CopyTo(payloadBytes, 0);
+
+        var bytes = BuildSyntheticPe(
+            timeDateStamp: 0x67000000u,
+            sections:
+            [
+                (".text", 0x1000, 4096, 4096, 0x400, 0xE0000020u)
+            ],
+            payloadAt0x400: payloadBytes);
+
+        var report = await inspector.InspectBytesAsync(
+            "Demo_Injection_Sample.exe",
+            @"C:\Demo\Demo_Injection_Sample.exe",
+            bytes,
+            isSigned: false);
+
+        Assert.True(report.Header.IsValidPe);
+        Assert.Contains(report.SensitiveApiGroups, g => g.IsStrongIndicator && g.MatchedApis.Count >= 3);
+        Assert.Contains(report.YaraMatches, y => y.RuleName == "Nghi_Ngo_Chen_Ma");
+        Assert.Contains(report.SuspiciousStrings, s => s.Category == "Suspicious Command");
+        Assert.Contains(report.SuspiciousStrings, s => s.Category == "Registry Run");
+        Assert.True(report.StrongCount >= 2);
+        Assert.Equal(RiskVerdict.Dangerous, report.FinalVerdict);
+    }
+
+    [Fact]
+    public async Task PeInspector_RenamedJpgPe_StillDetectedAsMzPe()
+    {
+        await _db.InitializeAsync();
+        var inspector = new StaticPeInspectorService(_db);
+
+        var bytes = BuildSyntheticPe(
+            timeDateStamp: 0x67000000u,
+            sections: [(".text", 0x1000, 512, 512, 0x400, 0x60000020u)],
+            payloadAt0x400: Encoding.ASCII.GetBytes("Benign PE body renamed to jpg"));
+
+        var report = await inspector.InspectBytesAsync("AnhDemo.jpg", @"C:\Demo\AnhDemo.jpg", bytes, isSigned: false);
+
+        Assert.True(report.Header.IsValidPe);
+        Assert.True(report.Header.HasMzSignature);
+        Assert.True(report.Header.HasPeSignature);
+        Assert.True(report.Header.IsDisguisedNonPeExtension);
+        Assert.Equal(RiskVerdict.Suspicious, report.FinalVerdict);
+    }
+
+    [Fact]
+    public void DynamicYaraEvaluator_CustomRuleAddedAtRuntime_MatchesExpectedOffset()
+    {
+        var inspector = new StaticPeInspectorService(_db);
+
+        var bytes = BuildSyntheticPe(
+            timeDateStamp: 0x67000000u,
+            sections: [(".text", 0x1000, 512, 512, 0x400, 0x60000020u)],
+            payloadAt0x400: Encoding.ASCII.GetBytes("prefix_marker_demo_malware_signature_suffix"));
+
+        var customRule = new YaraRuleDefinition
+        {
+            Name = "Custom_Presentation_Rule",
+            Category = "Live Demo",
+            RuleSource = """
+                rule Custom_Presentation_Rule {
+                    strings:
+                        $marker = "DEMO_MALWARE_SIGNATURE" nocase
+                    condition:
+                        uint16(0) == 0x5A4D and all of them
+                }
+                """
+        };
+
+        var matches = inspector.EvaluateYaraRules(bytes, [customRule]);
+
+        var hit = Assert.Single(matches);
+        Assert.Equal("Custom_Presentation_Rule", hit.RuleName);
+        Assert.StartsWith("0x", hit.FirstOffsetHex);
+        Assert.NotEqual("0x0", hit.FirstOffsetHex);
+    }
+
+    [Fact]
+    public async Task DemoSamplesPack_AllCompiledSamplesMatchExpectedVerdicts()
+    {
+        string? demoDir = null;
+        var cur = new DirectoryInfo(AppContext.BaseDirectory);
+        for (int i = 0; i < 8 && cur is not null; i++, cur = cur.Parent)
+        {
+            var repoDemo = Path.Combine(cur.FullName, "demo");
+            if (File.Exists(Path.Combine(repoDemo, "Demo_Injection_YARA.exe")))
+            {
+                demoDir = repoDemo;
+                break;
+            }
+        }
+        demoDir ??= Directory.Exists(@"C:\Users\Shiin\Downloads\LT-Win\Demo\DemoSamples")
+            ? @"C:\Users\Shiin\Downloads\LT-Win\Demo\DemoSamples"
+            : null;
+        if (demoDir is null) return;
+
+        await _db.InitializeAsync();
+        var inspector = new StaticPeInspectorService(_db);
+
+        // 1. Real JPG demo image (Kaito Kid) -> Safe (not PE, no polyglot)
+        var imgReport = await inspector.InspectFileAsync(Path.Combine(demoDir, "AnhDemo_Goc.jpg"));
+        Assert.False(imgReport.Header.IsValidPe);
+        Assert.False(imgReport.Header.IsEmbeddedPolyglotPe);
+        Assert.Equal(RiskVerdict.Safe, imgReport.FinalVerdict);
+        Assert.Equal(0, imgReport.RiskScore);
+
+        // 2. Openable JPEG Polyglot (looks & opens identically to AnhDemo_Goc.jpg, hides PE after FF D9) -> Suspicious (Yellow)
+        var fakeJpg = await inspector.InspectFileAsync(Path.Combine(demoDir, "AnhDemo_GiaMao.jpg"));
+        Assert.True(fakeJpg.Header.IsValidPe);
+        Assert.True(fakeJpg.Header.IsEmbeddedPolyglotPe);
+        Assert.True(fakeJpg.Header.IsDisguisedNonPeExtension);
+        Assert.NotEqual("0x0", fakeJpg.Header.EmbeddedPeOffsetHex);
+        Assert.Equal(RiskVerdict.Suspicious, fakeJpg.FinalVerdict);
+
+        // 3. Kaito-Kid-icon double-extension UPX-packed PE -> Suspicious (Yellow)
+        var imgUpx = await inspector.InspectFileAsync(Path.Combine(demoDir, "AnhDemo.jpg.exe"));
+        Assert.True(imgUpx.Header.IsValidPe);
+        Assert.True(imgUpx.General.HasFakeDoubleExtension);
+        Assert.Contains(imgUpx.Sections, s => s.Name == "UPX0" && s.IsEmptyOnDisk);
+        Assert.Contains(imgUpx.Sections, s => s.Name == "UPX1" && s.Entropy >= 7.2);
+        Assert.Equal(RiskVerdict.Suspicious, imgUpx.FinalVerdict);
+
+        // 4. Openable PDF Polyglot (opens cleanly in PDF viewer, hides PE after %%EOF) -> Suspicious (Yellow)
+        var fakePdf = await inspector.InspectFileAsync(Path.Combine(demoDir, "TaiLieu_GiaMao.pdf"));
+        Assert.True(fakePdf.Header.IsValidPe);
+        Assert.True(fakePdf.Header.IsEmbeddedPolyglotPe);
+        Assert.True(fakePdf.Header.IsDisguisedNonPeExtension);
+        Assert.Equal(RiskVerdict.Suspicious, fakePdf.FinalVerdict);
+
+        // 5. PDF-icon double-extension UPX-packed PE (Slide 2 & Slide 9 HoaDon.pdf.exe) -> Suspicious (Yellow)
+        var pdfUpx = await inspector.InspectFileAsync(Path.Combine(demoDir, "HoaDon_Thang12.pdf.exe"));
+        Assert.True(pdfUpx.Header.IsValidPe);
+        Assert.True(pdfUpx.General.HasFakeDoubleExtension);
+        Assert.Contains(pdfUpx.Sections, s => s.Name == "UPX0" && s.IsEmptyOnDisk);
+        Assert.Contains(pdfUpx.Sections, s => s.Name == "UPX1" && s.Entropy >= 7.2);
+        Assert.Equal(RiskVerdict.Suspicious, pdfUpx.FinalVerdict);
+
+        // 6. YARA signature demo -> Dangerous (Red)
+        var yaraSig = await inspector.InspectFileAsync(Path.Combine(demoDir, "Demo_YARA_Signature.exe"));
+        Assert.Contains(yaraSig.YaraMatches, y => y.RuleName == "Demo_Malware_Signature");
+        Assert.Equal(RiskVerdict.Dangerous, yaraSig.FinalVerdict);
+
+        // 7. Real IAT Process Injection + Strings + YARA demo -> Dangerous (Red)
+        var inj = await inspector.InspectFileAsync(Path.Combine(demoDir, "Demo_Injection_YARA.exe"));
+        Assert.Contains(inj.SensitiveApiGroups, g => g.IsStrongIndicator);
+        Assert.Contains(inj.YaraMatches, y => y.RuleName == "Nghi_Ngo_Chen_Ma");
+        Assert.Contains(inj.YaraMatches, y => y.RuleName == "Demo_Malware_Signature");
+        Assert.Contains(inj.SuspiciousStrings, s => s.Category == "Suspicious Command");
+        Assert.Contains(inj.SuspiciousStrings, s => s.Category == "Registry Run");
+        Assert.Equal(RiskVerdict.Dangerous, inj.FinalVerdict);
+    }
+
+    private static byte[] BuildSyntheticPe(
+        uint timeDateStamp,
+        (string Name, uint VirtualAddress, uint VirtualSize, uint RawSize, uint RawPtr, uint Characteristics)[] sections,
+        byte[]? payloadAt0x400 = null)
+    {
+        int totalSize = Math.Max(0x400 + (payloadAt0x400?.Length ?? 0), 2048);
+        var buf = new byte[totalSize];
+
+        // DOS Header
+        buf[0] = (byte)'M';
+        buf[1] = (byte)'Z';
+        BitConverter.TryWriteBytes(buf.AsSpan(0x3C, 4), 0x80);
+
+        // PE Signature + COFF Header at 0x80
+        int pe = 0x80;
+        buf[pe] = (byte)'P';
+        buf[pe + 1] = (byte)'E';
+        BitConverter.TryWriteBytes(buf.AsSpan(pe + 4, 2), (ushort)0x8664); // x64
+        BitConverter.TryWriteBytes(buf.AsSpan(pe + 6, 2), (ushort)sections.Length);
+        BitConverter.TryWriteBytes(buf.AsSpan(pe + 8, 4), timeDateStamp);
+        BitConverter.TryWriteBytes(buf.AsSpan(pe + 20, 2), (ushort)0xF0); // SizeOfOptionalHeader (PE32+)
+        BitConverter.TryWriteBytes(buf.AsSpan(pe + 22, 2), (ushort)0x0022); // EXECUTABLE_IMAGE
+
+        // Optional Header (PE32+)
+        int opt = pe + 24;
+        BitConverter.TryWriteBytes(buf.AsSpan(opt, 2), (ushort)0x20B); // PE32+
+        BitConverter.TryWriteBytes(buf.AsSpan(opt + 16, 4), sections.Length > 0 ? sections[0].VirtualAddress : 0x1000u); // AddressOfEntryPoint
+        BitConverter.TryWriteBytes(buf.AsSpan(opt + 24, 8), 0x140000000UL); // ImageBase
+
+        // Section Table
+        int secStart = opt + 0xF0;
+        for (int i = 0; i < sections.Length; i++)
+        {
+            var s = sections[i];
+            int off = secStart + i * 40;
+            var nameBytes = Encoding.ASCII.GetBytes(s.Name);
+            Array.Copy(nameBytes, 0, buf, off, Math.Min(8, nameBytes.Length));
+            BitConverter.TryWriteBytes(buf.AsSpan(off + 8, 4), s.VirtualSize);
+            BitConverter.TryWriteBytes(buf.AsSpan(off + 12, 4), s.VirtualAddress);
+            BitConverter.TryWriteBytes(buf.AsSpan(off + 16, 4), s.RawSize);
+            BitConverter.TryWriteBytes(buf.AsSpan(off + 20, 4), s.RawPtr);
+            BitConverter.TryWriteBytes(buf.AsSpan(off + 36, 4), s.Characteristics);
+        }
+
+        if (payloadAt0x400 is not null)
+        {
+            Array.Copy(payloadAt0x400, 0, buf, 0x400, payloadAt0x400.Length);
+        }
+
+        return buf;
+    }
+
+    private static byte[] BuildHighEntropyBytes(int length, int seed)
+    {
+        var rng = new Random(seed);
+        var data = new byte[length];
+        rng.NextBytes(data);
+        return data;
+    }
 }

@@ -97,7 +97,9 @@ public sealed class DotNumberConverter : IValueConverter
         return value switch
         {
             long l => l.ToString("N0", ViCulture),
+            ulong ul => ul.ToString("N0", ViCulture),
             int i => i.ToString("N0", ViCulture),
+            uint ui => ui.ToString("N0", ViCulture),
             double d => d.ToString("N0", ViCulture),
             _ => value?.ToString() ?? "0"
         };
@@ -129,7 +131,9 @@ public sealed class FileSizeConverter : IValueConverter
         long bytes = value switch
         {
             long l => l,
+            ulong ul => (long)Math.Min(ul, (ulong)long.MaxValue),
             int i => i,
+            uint ui => ui,
             _ => 0
         };
 

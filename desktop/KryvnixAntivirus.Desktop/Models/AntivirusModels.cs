@@ -13,6 +13,7 @@ public enum NavigationPage
 {
     Dashboard,
     VirusScan,
+    PeAnalyzer,
     RealtimeProtection,
     Quarantine,
     ActivityHistory,

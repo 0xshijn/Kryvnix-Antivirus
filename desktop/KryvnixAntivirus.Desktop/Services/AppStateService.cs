@@ -13,10 +13,12 @@ public interface IAppStateService
     event EventHandler? StateRefreshed;
     event EventHandler<NavigationPage>? NavigationRequested;
     event EventHandler<ScanMode>? QuickScanTriggerRequested;
+    event EventHandler<string>? PeAnalysisRequested;
 
     Task RefreshGlobalStateAsync(CancellationToken ct = default);
     void RequestNavigation(NavigationPage page);
     void RequestScanLaunch(ScanMode mode);
+    void RequestPeAnalysis(string filePath);
     ProtectionState EvaluateProtectionState(EngineStatusSnapshot engine, RealtimeProtectionState realtime, int activeThreats, AppSettings settings);
 }
 
@@ -35,6 +37,7 @@ public sealed class AppStateService : IAppStateService
     public event EventHandler? StateRefreshed;
     public event EventHandler<NavigationPage>? NavigationRequested;
     public event EventHandler<ScanMode>? QuickScanTriggerRequested;
+    public event EventHandler<string>? PeAnalysisRequested;
 
     public AppStateService(
         ILocalDatabaseService db,
@@ -105,4 +108,5 @@ public sealed class AppStateService : IAppStateService
 
     public void RequestNavigation(NavigationPage page) => NavigationRequested?.Invoke(this, page);
     public void RequestScanLaunch(ScanMode mode) => QuickScanTriggerRequested?.Invoke(this, mode);
+    public void RequestPeAnalysis(string filePath) => PeAnalysisRequested?.Invoke(this, filePath);
 }

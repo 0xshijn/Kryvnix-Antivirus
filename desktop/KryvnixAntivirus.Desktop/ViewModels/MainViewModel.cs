@@ -18,6 +18,7 @@ public partial class MainViewModel : ObservableObject
 
     public DashboardViewModel DashboardVm { get; }
     public ScanViewModel ScanVm { get; }
+    public PeAnalyzerViewModel PeAnalyzerVm { get; }
     public RealtimeProtectionViewModel RealtimeVm { get; }
     public QuarantineViewModel QuarantineVm { get; }
     public HistoryViewModel HistoryVm { get; }
@@ -57,6 +58,7 @@ public partial class MainViewModel : ObservableObject
 
     public bool IsDashboardSelected => CurrentPage == NavigationPage.Dashboard;
     public bool IsScanSelected => CurrentPage == NavigationPage.VirusScan;
+    public bool IsPeAnalyzerSelected => CurrentPage == NavigationPage.PeAnalyzer;
     public bool IsRealtimeSelected => CurrentPage == NavigationPage.RealtimeProtection;
     public bool IsQuarantineSelected => CurrentPage == NavigationPage.Quarantine;
     public bool IsHistorySelected => CurrentPage == NavigationPage.ActivityHistory;
@@ -70,6 +72,7 @@ public partial class MainViewModel : ObservableObject
         IAuthService authService,
         DashboardViewModel dashboardVm,
         ScanViewModel scanVm,
+        PeAnalyzerViewModel peAnalyzerVm,
         RealtimeProtectionViewModel realtimeVm,
         QuarantineViewModel quarantineVm,
         HistoryViewModel historyVm,
@@ -84,6 +87,7 @@ public partial class MainViewModel : ObservableObject
 
         DashboardVm = dashboardVm;
         ScanVm = scanVm;
+        PeAnalyzerVm = peAnalyzerVm;
         RealtimeVm = realtimeVm;
         QuarantineVm = quarantineVm;
         HistoryVm = historyVm;
@@ -98,6 +102,11 @@ public partial class MainViewModel : ObservableObject
         {
             Navigate(NavigationPage.VirusScan);
             await ScanVm.TriggerModeFromExternalAsync(mode);
+        });
+        _appState.PeAnalysisRequested += (_, path) => Application.Current?.Dispatcher.InvokeAsync(async () =>
+        {
+            Navigate(NavigationPage.PeAnalyzer);
+            await PeAnalyzerVm.AnalyzeFilePathAsync(path);
         });
     }
 
@@ -163,6 +172,7 @@ public partial class MainViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(IsDashboardSelected));
         OnPropertyChanged(nameof(IsScanSelected));
+        OnPropertyChanged(nameof(IsPeAnalyzerSelected));
         OnPropertyChanged(nameof(IsRealtimeSelected));
         OnPropertyChanged(nameof(IsQuarantineSelected));
         OnPropertyChanged(nameof(IsHistorySelected));
@@ -192,6 +202,13 @@ public partial class MainViewModel : ObservableObject
                 PageTitle = "Quét virus";
                 PageSubtitle = "Kiểm tra mã độc bằng chữ ký SHA-256, YARA và phân tích Heuristic PE";
                 PageIconKey = "IconSearch";
+                break;
+
+            case NavigationPage.PeAnalyzer:
+                CurrentViewModel = PeAnalyzerVm;
+                PageTitle = "Phân tích PE (7 Bước)";
+                PageSubtitle = "Phân tích tĩnh cấu trúc PE, Entropy từng section, Import API, Strings & Luật YARA";
+                PageIconKey = "IconPeAnalyze";
                 break;
 
             case NavigationPage.RealtimeProtection:

@@ -19,6 +19,7 @@ public partial class RealtimeProtectionViewModel : ObservableObject
 
     [ObservableProperty] private bool _isRefreshingGuards;
     [ObservableProperty] private string _guardStatusMessage = string.Empty;
+    [ObservableProperty] private WindowsDefenderStatusInfo _defenderStatus = new();
 
     public ObservableCollection<ProcessMonitorItem> RunningProcesses { get; } = [];
     public ObservableCollection<StartupGuardItem> StartupEntries { get; } = [];
@@ -103,6 +104,8 @@ public partial class RealtimeProtectionViewModel : ObservableObject
             StartupEntries.Clear();
             foreach (var s in startups) StartupEntries.Add(s);
 
+            DefenderStatus = await _systemGuard.GetWindowsDefenderStatusAsync();
+
             int susProcs = procs.Count(p => p.IsSuspicious);
             int susStartups = startups.Count(s => s.IsSuspicious);
             GuardStatusMessage = $"Đang giám sát {procs.Count} tiến trình ({susProcs} nghi vấn) & {startups.Count} mục Startup ({susStartups} nghi vấn).";
@@ -110,6 +113,19 @@ public partial class RealtimeProtectionViewModel : ObservableObject
         finally
         {
             IsRefreshingGuards = false;
+        }
+    }
+
+    [RelayCommand]
+    private void OpenWindowsProtectionHistory()
+    {
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("windowsdefender://threat") { UseShellExecute = true });
+        }
+        catch
+        {
+            GuardStatusMessage = "Không thể mở Windows Security Protection History trực tiếp.";
         }
     }
 

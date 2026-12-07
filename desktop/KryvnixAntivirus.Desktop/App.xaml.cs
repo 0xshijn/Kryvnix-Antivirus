@@ -106,6 +106,7 @@ public partial class App : Application
         services.AddSingleton<ISystemSecurityGuardService, SystemSecurityGuardService>();
         services.AddSingleton<IShellIntegrationService, ShellIntegrationService>();
         services.AddHttpClient<IThreatIntelligenceService, ThreatIntelligenceService>();
+        services.AddSingleton<IStaticPeInspectorService, StaticPeInspectorService>();
         services.AddSingleton<ILocalThreatAnalyzer, LocalThreatAnalyzer>();
         services.AddSingleton<IEngineIpcClient, NamedPipeEngineClient>();
         services.AddSingleton<IScanEngineService, HybridScanEngineService>();
@@ -121,6 +122,7 @@ public partial class App : Application
         services.AddSingleton<AuthViewModel>();
         services.AddSingleton<DashboardViewModel>();
         services.AddSingleton<ScanViewModel>();
+        services.AddSingleton<PeAnalyzerViewModel>();
         services.AddSingleton<RealtimeProtectionViewModel>();
         services.AddSingleton<QuarantineViewModel>();
         services.AddSingleton<HistoryViewModel>();

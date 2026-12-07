@@ -11,6 +11,7 @@ public interface ISystemSecurityGuardService
     Task<bool> TerminateProcessAsync(int pid);
     Task<List<StartupGuardItem>> GetStartupEntriesAsync(CancellationToken ct = default);
     bool RemoveHkcuStartupEntry(string entryName);
+    Task<WindowsDefenderStatusInfo> GetWindowsDefenderStatusAsync(CancellationToken ct = default);
 }
 
 public sealed class SystemSecurityGuardService : ISystemSecurityGuardService
@@ -174,6 +175,79 @@ public sealed class SystemSecurityGuardService : ISystemSecurityGuardService
         {
             return false;
         }
+    }
+
+    public Task<WindowsDefenderStatusInfo> GetWindowsDefenderStatusAsync(CancellationToken ct = default)
+    {
+        return Task.Run(() =>
+        {
+            var info = new WindowsDefenderStatusInfo { CheckedAt = DateTime.Now };
+
+            // Check live MsMpEng process directly
+            try
+            {
+                var mpProcs = Process.GetProcessesByName("MsMpEng");
+                info.MsMpEngRunning = mpProcs.Length > 0;
+                foreach (var p in mpProcs) p.Dispose();
+            }
+            catch
+            {
+                // Ignore
+            }
+
+            // Check WdFilter minifilter registration in Windows Services Registry
+            try
+            {
+                using var wdKey = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\WdFilter", false);
+                info.WdFilterLoaded = wdKey is not null;
+            }
+            catch
+            {
+                // Ignore
+            }
+
+            // Query real Get-MpComputerStatus via PowerShell (Slide 10 / Chapter 4.4)
+            try
+            {
+                var psi = new ProcessStartInfo
+                {
+                    FileName = "powershell.exe",
+                    Arguments = "-NoProfile -NonInteractive -Command \"$s = Get-MpComputerStatus; $d = @(Get-MpThreatDetection -ErrorAction SilentlyContinue).Count; [PSCustomObject]@{RT=$s.RealTimeProtectionEnabled;AV=$s.AntivirusEnabled;AM=$s.AMServiceEnabled;Sig=$s.AntivirusSignatureVersion;Eng=$s.AMEngineVersion;Det=$d} | ConvertTo-Json -Compress\"",
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                };
+
+                using var p = Process.Start(psi);
+                if (p is not null)
+                {
+                    var output = p.StandardOutput.ReadToEnd().Trim();
+                    p.WaitForExit(4000);
+                    if (!string.IsNullOrWhiteSpace(output) && output.StartsWith('{'))
+                    {
+                        using var doc = System.Text.Json.JsonDocument.Parse(output);
+                        var root = doc.RootElement;
+                        info.RealTimeProtectionEnabled = root.TryGetProperty("RT", out var rt) && rt.ValueKind == System.Text.Json.JsonValueKind.True;
+                        info.AntivirusEnabled = root.TryGetProperty("AV", out var av) && av.ValueKind == System.Text.Json.JsonValueKind.True;
+                        info.AmServiceEnabled = root.TryGetProperty("AM", out var am) && am.ValueKind == System.Text.Json.JsonValueKind.True;
+                        info.SignatureVersion = root.TryGetProperty("Sig", out var sig) ? sig.GetString() ?? "N/A" : "N/A";
+                        info.EngineVersion = root.TryGetProperty("Eng", out var eng) ? eng.GetString() ?? "N/A" : "N/A";
+                        info.RecentThreatDetections = root.TryGetProperty("Det", out var det) && det.TryGetInt32(out var dCount) ? dCount : 0;
+                    }
+                }
+            }
+            catch
+            {
+                // Keep fallback flags populated above
+            }
+
+            info.SummaryNote = info.RealTimeProtectionEnabled
+                ? $"Minifilter (WdFilter.sys) & Engine (MsMpEng.exe) đang hoạt động — CSDL {info.SignatureVersion}"
+                : "Windows Defender Real-time Protection hiện đang tắt hoặc được quản lý bởi chính sách khác.";
+
+            return info;
+        }, ct);
     }
 
     private static void ReadRegistryRunKey(RegistryKey root, string hiveLabel, string subPath, bool canRemove, List<StartupGuardItem> items)

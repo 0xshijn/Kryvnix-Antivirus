@@ -289,6 +289,13 @@ public partial class ScanViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private void InspectInPeAnalyzer(DetectionItem? item)
+    {
+        if (item is null || string.IsNullOrWhiteSpace(item.FilePath)) return;
+        _appState.RequestPeAnalysis(item.FilePath);
+    }
+
+    [RelayCommand]
     private async Task LookupThreatIntelAsync(DetectionItem? item)
     {
         if (item is null) return;

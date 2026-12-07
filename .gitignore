@@ -15,6 +15,7 @@ CMakeCache.txt
 CMakeFiles/
 vcpkg_installed/
 *.exe
+!demo/*.exe
 *.dll
 *.pdb
 *.lib
