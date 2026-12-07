@@ -1,0 +1,2 @@
+KRYVNIX-SIMULATED-THREAT-MARKER
+Tep mau vo hai de kiem thu quy tac YARA noi bo cua Kryvnix.

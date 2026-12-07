@@ -12,10 +12,29 @@ public partial class App : Application
 {
     private ServiceProvider? _serviceProvider;
     private MainWindow? _mainWindow;
+    private MainViewModel? _mainVm;
+    private SingleInstanceService? _singleInstance;
+    private readonly TaskCompletionSource _uiReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+
+        // Single instance: forward arguments (e.g. --scan <path>) to the running instance and exit.
+        _singleInstance = new SingleInstanceService();
+        if (!_singleInstance.TryAcquire())
+        {
+            await _singleInstance.SendToPrimaryAsync(e.Args);
+            _singleInstance.Dispose();
+            _singleInstance = null;
+            Shutdown();
+            return;
+        }
+        _singleInstance.StartListening(async args =>
+        {
+            await _uiReady.Task;
+            await Dispatcher.InvokeAsync(() => HandleCommandLine(args, isActivation: true)).Task;
+        });
 
         var services = new ServiceCollection();
         ConfigureServices(services);
@@ -37,7 +56,11 @@ public partial class App : Application
         var appState = _serviceProvider.GetRequiredService<IAppStateService>();
         await appState.RefreshGlobalStateAsync();
 
+        // Demo Sandbox: make sure the DemoSamples folder exists and is complete before anything watches/scans it.
+        await DemoSandbox.EnsureSamplesAsync(_serviceProvider.GetRequiredService<IDemoSampleService>());
+
         var mainVm = _serviceProvider.GetRequiredService<MainViewModel>();
+        _mainVm = mainVm;
         await mainVm.InitializeAsync();
 
         _mainWindow = _serviceProvider.GetRequiredService<MainWindow>();
@@ -50,10 +73,16 @@ public partial class App : Application
             ShowMainWindow();
             appState.RequestScanLaunch(ScanMode.Quick);
         });
+        var masterGuard = _serviceProvider.GetRequiredService<IMasterSwitchGuard>();
         tray.ToggleRealtimeRequested += (_, _) => Dispatcher.Invoke(async () =>
         {
             var cur = realtime.CurrentState;
-            cur.IsMasterEnabled = !cur.IsMasterEnabled;
+            bool newValue = !cur.IsMasterEnabled;
+            if (!newValue && !await masterGuard.ConfirmDisableAsync())
+            {
+                return; // Tamper Protection: user declined
+            }
+            cur.IsMasterEnabled = newValue;
             await realtime.UpdateStateAsync(cur);
             await appState.RefreshGlobalStateAsync();
         });
@@ -71,32 +100,59 @@ public partial class App : Application
             await appState.RefreshGlobalStateAsync();
         });
 
-        _mainWindow.Show();
-
-        if (e.Args.Contains("--open-register", StringComparer.OrdinalIgnoreCase))
+        realtime.AlertRaised += (_, alert) => Dispatcher.Invoke(() =>
         {
-            mainVm.AuthVm.Open(AuthDialogMode.Register);
-        }
-
-        // Handle Windows Explorer Right-Click Context Menu: --scan "<path>"
-        int scanArgIdx = Array.FindIndex(e.Args, a => a.Equals("--scan", StringComparison.OrdinalIgnoreCase));
-        if (scanArgIdx >= 0 && scanArgIdx + 1 < e.Args.Length)
-        {
-            var scanPath = e.Args[scanArgIdx + 1];
-            mainVm.Navigate(NavigationPage.VirusScan);
-            mainVm.ScanVm.AddTargetPath(scanPath);
-            mainVm.ScanVm.SelectedMode = ScanMode.Custom;
-            _ = mainVm.ScanVm.StartSelectedScanCommand.ExecuteAsync(null);
-        }
-
-        // Fire non-blocking background heartbeat to central backend
-        _ = Task.Run(async () =>
-        {
-            var api = _serviceProvider.GetRequiredService<IBackendApiClient>();
-            await api.SendDeviceHeartbeatAsync();
+            if (appState.CurrentSettings.ShowDesktopNotifications)
+            {
+                tray.ShowBalloon(alert.Title, alert.Message, alert.IsWarning);
+            }
         });
+
+        // --minimized: start hidden in the tray (fully running, no window shown).
+        bool startMinimized = e.Args.Contains("--minimized", StringComparer.OrdinalIgnoreCase);
+        if (!startMinimized)
+        {
+            _mainWindow.Show();
+        }
+
+        HandleCommandLine(e.Args, isActivation: false);
+
+        // Silent background workers: 60 s heartbeat + remote commands + detection reporting, scheduled signature updates,
+        // and the realtime sensors (all read-only / sandbox-only).
+        _serviceProvider.GetRequiredService<IBackendSyncService>().Start();
+        _serviceProvider.GetRequiredService<IUpdateSchedulerService>().Start();
+        _serviceProvider.GetRequiredService<IProcessMonitorService>().Start();
+        _serviceProvider.GetRequiredService<INetworkShieldService>().Start();
+
+        _uiReady.TrySetResult();
     }
 
+    /// <summary>Handles startup / forwarded arguments on the UI thread: --open-register, --scan "&lt;path&gt;" (Demo Sandbox rules apply).</summary>
+    private void HandleCommandLine(string[] args, bool isActivation)
+    {
+        if (_mainVm is null) return;
+
+        if (isActivation) ShowMainWindow();
+
+        if (args.Contains("--open-register", StringComparer.OrdinalIgnoreCase))
+        {
+            _mainVm.AuthVm.Open(AuthDialogMode.Register);
+        }
+
+        int scanArgIdx = Array.FindIndex(args, a => a.Equals("--scan", StringComparison.OrdinalIgnoreCase));
+        if (scanArgIdx >= 0 && scanArgIdx + 1 < args.Length)
+        {
+            var scanPath = args[scanArgIdx + 1];
+            ShowMainWindow();
+            _mainVm.Navigate(NavigationPage.VirusScan);
+            // Demo Sandbox: AddTargetPath refuses paths outside DemoSamples and tells the user why.
+            if (_mainVm.ScanVm.AddTargetPath(scanPath))
+            {
+                _mainVm.ScanVm.SelectedMode = ScanMode.Custom;
+                _ = _mainVm.ScanVm.StartSelectedScanCommand.ExecuteAsync(null);
+            }
+        }
+    }
     private static void ConfigureServices(IServiceCollection services)
     {
         // Persistence & Core Services
@@ -105,6 +161,9 @@ public partial class App : Application
         services.AddSingleton<IPeMlClassifierService, PeMlClassifierService>();
         services.AddSingleton<ISystemSecurityGuardService, SystemSecurityGuardService>();
         services.AddSingleton<IShellIntegrationService, ShellIntegrationService>();
+        services.AddSingleton<IMasterSwitchGuard, TamperProtectionService>();
+        services.AddSingleton<IProcessMonitorService, ProcessMonitorService>();
+        services.AddSingleton<INetworkShieldService, NetworkShieldService>();
         services.AddHttpClient<IThreatIntelligenceService, ThreatIntelligenceService>();
         services.AddSingleton<IStaticPeInspectorService, StaticPeInspectorService>();
         services.AddSingleton<ILocalThreatAnalyzer, LocalThreatAnalyzer>();
@@ -112,7 +171,10 @@ public partial class App : Application
         services.AddSingleton<IScanEngineService, HybridScanEngineService>();
         services.AddSingleton<IQuarantineService, EncryptedQuarantineService>();
         services.AddSingleton<IRealtimeProtectionService, RealtimeProtectionService>();
-        services.AddSingleton<ISignatureUpdateService, SignatureUpdateService>();
+        services.AddHttpClient<ISignatureUpdateService, SignatureUpdateService>();
+        services.AddSingleton<IDemoSampleService, DemoSampleService>();
+        services.AddSingleton<IUpdateSchedulerService, UpdateSchedulerService>();
+        services.AddSingleton<IBackendSyncService, BackendSyncService>();
         services.AddSingleton<ISystemTrayService, SystemTrayService>();
         services.AddSingleton<IAuthService, AuthService>();
         services.AddSingleton<IAppStateService, AppStateService>();
@@ -146,10 +208,15 @@ public partial class App : Application
     {
         if (_serviceProvider is not null)
         {
+            _serviceProvider.GetService<IBackendSyncService>()?.Dispose();
+            _serviceProvider.GetService<IProcessMonitorService>()?.Dispose();
+            _serviceProvider.GetService<INetworkShieldService>()?.Dispose();
+            _serviceProvider.GetService<IUpdateSchedulerService>()?.Dispose();
             _serviceProvider.GetService<IRealtimeProtectionService>()?.Dispose();
             _serviceProvider.GetService<ISystemTrayService>()?.Dispose();
             _serviceProvider.Dispose();
         }
+        _singleInstance?.Dispose();
         Shutdown();
     }
 }

@@ -321,9 +321,16 @@ public partial class PeAnalyzerViewModel : ObservableObject
             FileSize = Report.General.FileSizeBytes
         };
 
-        await _quarantine.QuarantineFileAsync(det);
-        await _appState.RefreshGlobalStateAsync();
-        StatusBanner = $"Đã cách ly an toàn {Report.General.FileName} bằng AES-256-GCM (DPAPI).";
+        try
+        {
+            await _quarantine.QuarantineFileAsync(det);
+            await _appState.RefreshGlobalStateAsync();
+            StatusBanner = $"Đã cách ly an toàn {Report.General.FileName} bằng AES-256-GCM (DPAPI).";
+        }
+        catch (Exception ex)
+        {
+            StatusBanner = $"Không thể cách ly: {ex.Message}";
+        }
     }
 
     [RelayCommand]

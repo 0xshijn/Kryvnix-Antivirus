@@ -1,4 +1,4 @@
-using System.IdentityModel.Tokens.Jwt;
+﻿using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
@@ -15,7 +15,10 @@ using Org.BouncyCastle.Security;
 var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.UseUrls(builder.Configuration["Urls"] ?? "http://0.0.0.0:8080");
 
-var jwtSecret = builder.Configuration["Jwt:Secret"] ?? "KryvnixAntivirusSuperSecretJwtSigningKey2026!@#";
+const string DefaultJwtSecret = "KryvnixAntivirusSuperSecretJwtSigningKey2026!@#";
+var configuredJwtSecret = builder.Configuration["Jwt:Secret"];
+var usingDefaultJwtSecret = string.IsNullOrWhiteSpace(configuredJwtSecret);
+var jwtSecret = usingDefaultJwtSecret ? DefaultJwtSecret : configuredJwtSecret!;
 var signingKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSecret));
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -28,23 +31,41 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ValidateIssuerSigningKey = true,
             ValidIssuer = "KryvnixAntivirus.Api",
             ValidAudience = "KryvnixAntivirus.Clients",
-            IssuerSigningKey = signingKey
+            IssuerSigningKey = signingKey,
+            NameClaimType = "name",
+            RoleClaimType = "role"
+        };
+        opt.MapInboundClaims = false;
+        // SignalR / WebSocket clients cannot set headers; accept access_token for hub paths.
+        opt.Events = new JwtBearerEvents
+        {
+            OnMessageReceived = ctx =>
+            {
+                var accessToken = ctx.Request.Query["access_token"];
+                if (!string.IsNullOrEmpty(accessToken) && ctx.HttpContext.Request.Path.StartsWithSegments("/hubs"))
+                    ctx.Token = accessToken;
+                return Task.CompletedTask;
+            }
         };
     });
 
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(o => o.AddPolicy("AdminOnly", p => p.RequireAuthenticatedUser().RequireRole("Admin")));
 builder.Services.AddSignalR();
 builder.Services.AddSingleton<CentralStore>();
 builder.Services.AddCors(opt =>
 {
+    var origins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>();
+    if (origins is null || origins.Length == 0) origins = new[] { "http://localhost:5173", "http://localhost:3000" };
     opt.AddDefaultPolicy(p => p
-        .SetIsOriginAllowed(_ => true)
+        .WithOrigins(origins)
         .AllowAnyHeader()
         .AllowAnyMethod()
         .AllowCredentials());
 });
 
 var app = builder.Build();
+if (usingDefaultJwtSecret)
+    app.Logger.LogWarning("Jwt:Secret is not configured; using the built-in default signing secret. Set Jwt:Secret in production.");
 app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
@@ -52,7 +73,7 @@ app.UseAuthorization();
 var store = app.Services.GetRequiredService<CentralStore>();
 await store.InitializeAsync();
 
-app.MapHub<SecurityHub>("/hubs/security");
+app.MapHub<SecurityHub>("/hubs/security").RequireAuthorization();
 
 app.MapGet("/api/v1/health", () => Results.Ok(new
 {
@@ -95,10 +116,10 @@ app.MapPost("/api/v1/auth/login", async (LoginRequest req, CentralStore db) =>
 });
 
 // ==================== DASHBOARD & FLEET SUMMARY ====================
-app.MapGet("/api/v1/dashboard/summary", async (CentralStore db) => Results.Ok(await db.GetFleetSummaryAsync()));
+app.MapGet("/api/v1/dashboard/summary", async (CentralStore db) => Results.Ok(await db.GetFleetSummaryAsync())).RequireAuthorization();
 
 // ==================== ENDPOINT / DEVICE MANAGEMENT ====================
-app.MapGet("/api/v1/devices", async (CentralStore db) => Results.Ok(await db.GetDevicesAsync()));
+app.MapGet("/api/v1/devices", async (CentralStore db) => Results.Ok(await db.GetDevicesAsync())).RequireAuthorization();
 
 app.MapPost("/api/v1/devices/heartbeat", async (HeartbeatRequest req, CentralStore db, IHubContext<SecurityHub> hub) =>
 {
@@ -107,59 +128,70 @@ app.MapPost("/api/v1/devices/heartbeat", async (HeartbeatRequest req, CentralSto
     return Results.Ok(new { ok = true, device, pendingCommands = await db.ConsumePendingCommandsAsync(req.DeviceId) });
 });
 
-app.MapPost("/api/v1/devices/{deviceId}/remote-scan", async (string deviceId, RemoteScanRequest req, CentralStore db, IHubContext<SecurityHub> hub) =>
+app.MapPost("/api/v1/devices/{deviceId}/remote-scan", async (string deviceId, RemoteScanRequest req, ClaimsPrincipal user, CentralStore db, IHubContext<SecurityHub> hub) =>
 {
     await db.QueueRemoteCommandAsync(deviceId, $"SCAN:{req.Mode}");
-    await db.LogAuditAsync("admin", "REMOTE_SCAN", $"Dispatched {req.Mode} scan to {deviceId}");
+    await db.LogAuditAsync(user.Identity?.Name ?? "unknown", "REMOTE_SCAN", $"Dispatched {req.Mode} scan to {deviceId}");
     await hub.Clients.All.SendAsync("RemoteScanRequested", new { deviceId, mode = req.Mode, issuedAt = DateTime.UtcNow });
     return Results.Ok(new { ok = true, message = $"Đã gửi lệnh quét {req.Mode} tới thiết bị {deviceId}." });
-});
+}).RequireAuthorization("AdminOnly");
 
 // ==================== MALWARE SIGNATURES CRUD ====================
-app.MapGet("/api/v1/signatures", async (CentralStore db) => Results.Ok(await db.GetSignaturesAsync()));
+app.MapGet("/api/v1/signatures", async (CentralStore db) => Results.Ok(await db.GetSignaturesAsync())).RequireAuthorization();
 
-app.MapPost("/api/v1/signatures", async (CreateSignatureRequest req, CentralStore db) =>
+app.MapPost("/api/v1/signatures", async (CreateSignatureRequest req, ClaimsPrincipal user, CentralStore db, IHubContext<SecurityHub> hub) =>
 {
     if (string.IsNullOrWhiteSpace(req.Sha256) || string.IsNullOrWhiteSpace(req.ThreatName))
     {
         return Results.BadRequest(new { error = "SHA-256 và Tên mối đe dọa là bắt buộc." });
     }
     var item = await db.AddSignatureAsync(req);
-    await db.LogAuditAsync("admin", "SIGNATURE_ADD", $"{req.ThreatName} ({req.Sha256[..Math.Min(12, req.Sha256.Length)]})");
+    await db.LogAuditAsync(user.Identity?.Name ?? "unknown", "SIGNATURE_ADD", $"{req.ThreatName} ({req.Sha256[..Math.Min(12, req.Sha256.Length)]})");
+    await hub.Clients.All.SendAsync("SignaturesChanged");
     return Results.Ok(item);
-});
+}).RequireAuthorization("AdminOnly");
 
-app.MapDelete("/api/v1/signatures/{id:long}", async (long id, CentralStore db) =>
+app.MapDelete("/api/v1/signatures/{id:long}", async (long id, ClaimsPrincipal user, CentralStore db, IHubContext<SecurityHub> hub) =>
 {
     await db.DeleteSignatureAsync(id);
-    await db.LogAuditAsync("admin", "SIGNATURE_DELETE", $"Deleted signature #{id}");
+    await db.LogAuditAsync(user.Identity?.Name ?? "unknown", "SIGNATURE_DELETE", $"Deleted signature #{id}");
+    await hub.Clients.All.SendAsync("SignaturesChanged");
     return Results.Ok(new { ok = true });
-});
+}).RequireAuthorization("AdminOnly");
 
 // ==================== YARA RULES CRUD ====================
-app.MapGet("/api/v1/yara", async (CentralStore db) => Results.Ok(await db.GetYaraRulesAsync()));
+app.MapGet("/api/v1/yara", async (CentralStore db) => Results.Ok(await db.GetYaraRulesAsync())).RequireAuthorization();
 
-app.MapPost("/api/v1/yara", async (CreateYaraRequest req, CentralStore db) =>
+app.MapPost("/api/v1/yara", async (CreateYaraRequest req, ClaimsPrincipal user, CentralStore db, IHubContext<SecurityHub> hub) =>
 {
+    if (string.IsNullOrWhiteSpace(req.RuleName) || string.IsNullOrWhiteSpace(req.RuleSource))
+    {
+        return Results.BadRequest(new { error = "Tên quy tắc và nội dung YARA là bắt buộc." });
+    }
     var rule = await db.AddYaraRuleAsync(req);
-    await db.LogAuditAsync("admin", "YARA_ADD", req.RuleName);
+    await db.LogAuditAsync(user.Identity?.Name ?? "unknown", "YARA_ADD", req.RuleName);
+    await hub.Clients.All.SendAsync("SignaturesChanged");
     return Results.Ok(rule);
-});
+}).RequireAuthorization("AdminOnly");
 
-app.MapPatch("/api/v1/yara/{id:long}/toggle", async (long id, CentralStore db) =>
+app.MapPatch("/api/v1/yara/{id:long}/toggle", async (long id, ClaimsPrincipal user, CentralStore db, IHubContext<SecurityHub> hub) =>
 {
     await db.ToggleYaraRuleAsync(id);
+    await db.LogAuditAsync(user.Identity?.Name ?? "unknown", "YARA_TOGGLE", $"Toggled YARA rule #{id}");
+    await hub.Clients.All.SendAsync("SignaturesChanged");
     return Results.Ok(new { ok = true });
-});
+}).RequireAuthorization("AdminOnly");
 
-app.MapDelete("/api/v1/yara/{id:long}", async (long id, CentralStore db) =>
+app.MapDelete("/api/v1/yara/{id:long}", async (long id, ClaimsPrincipal user, CentralStore db, IHubContext<SecurityHub> hub) =>
 {
     await db.DeleteYaraRuleAsync(id);
+    await db.LogAuditAsync(user.Identity?.Name ?? "unknown", "YARA_DELETE", $"Deleted YARA rule #{id}");
+    await hub.Clients.All.SendAsync("SignaturesChanged");
     return Results.Ok(new { ok = true });
-});
+}).RequireAuthorization("AdminOnly");
 
 // ==================== DETECTIONS & TELEMETRY ====================
-app.MapGet("/api/v1/detections", async (CentralStore db) => Results.Ok(await db.GetDetectionsAsync()));
+app.MapGet("/api/v1/detections", async (CentralStore db) => Results.Ok(await db.GetDetectionsAsync())).RequireAuthorization();
 
 app.MapPost("/api/v1/detections", async (DetectionReportRequest req, CentralStore db, IHubContext<SecurityHub> hub) =>
 {
@@ -172,24 +204,31 @@ app.MapPost("/api/v1/detections", async (DetectionReportRequest req, CentralStor
 // ==================== ED25519 SIGNED SIGNATURE UPDATE FEED ====================
 app.MapGet("/api/v1/updates/latest", async (CentralStore db) =>
 {
-    var sigs = await db.GetSignaturesAsync();
-    var version = $"v{DateTime.UtcNow:yyyy.MM.dd}";
-    var payloadJson = JsonSerializer.Serialize(new { version, count = sigs.Count, signatures = sigs });
-    var (sigBase64, pubBase64) = db.SignPayloadEd25519(Encoding.UTF8.GetBytes(payloadJson));
+    var sigs = await db.GetSignatureFeedAsync();
+    var newest = sigs.Count == 0 ? DateTime.UnixEpoch : sigs.Max(s => s.AddedAt);
+    var version = $"v{newest.ToUniversalTime():yyyy.MM.dd}-{sigs.Count}";
+    var payloadObj = new
+    {
+        version,
+        signatures = sigs.Select(s => new { sha256 = s.Sha256, threatName = s.ThreatName, category = s.Category, severity = s.Severity }).ToArray()
+    };
+    var payloadBytes = JsonSerializer.SerializeToUtf8Bytes(payloadObj);
+    var (sigBase64, pubBase64) = db.SignPayloadEd25519(payloadBytes);
 
     return Results.Ok(new
     {
         version,
         signatureCount = sigs.Count,
-        ed25519PublicKey = pubBase64,
-        ed25519Signature = sigBase64,
         publishedAt = DateTime.UtcNow,
-        signatures = sigs
+        payload = Convert.ToBase64String(payloadBytes),
+        ed25519Signature = sigBase64,
+        ed25519PublicKey = pubBase64
     });
 });
 
+app.MapGet("/api/v1/updates/public-key", (CentralStore db) => Results.Ok(new { ed25519PublicKey = db.PublicKeyBase64 }));
 // ==================== AUDIT LOGS ====================
-app.MapGet("/api/v1/audit", async (CentralStore db) => Results.Ok(await db.GetAuditLogsAsync()));
+app.MapGet("/api/v1/audit", async (CentralStore db) => Results.Ok(await db.GetAuditLogsAsync())).RequireAuthorization();
 
 app.Run();
 
@@ -199,9 +238,9 @@ static string GenerateJwt(ApiUser user, SymmetricSecurityKey key)
     var claims = new[]
     {
         new Claim(JwtRegisteredClaimNames.Sub, user.Id),
-        new Claim(ClaimTypes.Name, user.Username),
-        new Claim(ClaimTypes.Email, user.Email),
-        new Claim(ClaimTypes.Role, user.Role)
+        new Claim("name", user.Username),
+        new Claim("email", user.Email),
+        new Claim("role", user.Role)
     };
     var token = new JwtSecurityToken(
         issuer: "KryvnixAntivirus.Api",
@@ -213,6 +252,8 @@ static string GenerateJwt(ApiUser user, SymmetricSecurityKey key)
 }
 
 public sealed class SecurityHub : Hub { }
+
+public sealed record SignatureFeedItem(string Sha256, string ThreatName, string Category, string Severity, DateTime AddedAt);
 
 public record RegisterRequest(string Username, string Email, string Password, string? FullName);
 public record LoginRequest(string UsernameOrEmail, string Password);
@@ -237,27 +278,61 @@ public sealed class CentralStore
     private readonly string _connStr;
     private readonly Ed25519PrivateKeyParameters _edPrivate;
     private readonly Ed25519PublicKeyParameters _edPublic;
+    private readonly IConfiguration _config;
+    private readonly ILogger<CentralStore> _log;
 
-    public CentralStore(IConfiguration config)
+    public CentralStore(IConfiguration config, ILogger<CentralStore> log)
     {
+        _config = config;
+        _log = log;
         var dbPath = config["DatabasePath"] ?? Path.Combine(AppContext.BaseDirectory, "kryvnix_central.db");
+        var dbDir = Path.GetDirectoryName(Path.GetFullPath(dbPath))!;
+        Directory.CreateDirectory(dbDir);
         _connStr = new SqliteConnectionStringBuilder { DataSource = dbPath, Mode = SqliteOpenMode.ReadWriteCreate }.ToString();
 
-        var keyGen = new Ed25519KeyPairGenerator();
-        keyGen.Init(new Ed25519KeyGenerationParameters(new SecureRandom()));
-        var kp = keyGen.GenerateKeyPair();
-        _edPrivate = (Ed25519PrivateKeyParameters)kp.Private;
-        _edPublic = (Ed25519PublicKeyParameters)kp.Public;
+        var keyPath = config["Updates:SigningKeyPath"];
+        if (string.IsNullOrWhiteSpace(keyPath)) keyPath = Path.Combine(dbDir, "kryvnix_update_signing.key");
+        if (File.Exists(keyPath))
+        {
+            var seed = Convert.FromBase64String(File.ReadAllText(keyPath).Trim());
+            _edPrivate = new Ed25519PrivateKeyParameters(seed, 0);
+        }
+        else
+        {
+            var seed = RandomNumberGenerator.GetBytes(32);
+            _edPrivate = new Ed25519PrivateKeyParameters(seed, 0);
+            var keyDir = Path.GetDirectoryName(Path.GetFullPath(keyPath));
+            if (!string.IsNullOrEmpty(keyDir)) Directory.CreateDirectory(keyDir);
+            File.WriteAllText(keyPath, Convert.ToBase64String(seed));
+            _log.LogInformation("Generated new Ed25519 update-signing key at {KeyPath}", keyPath);
+        }
+        _edPublic = _edPrivate.GeneratePublicKey();
     }
+
+    public string PublicKeyBase64 => Convert.ToBase64String(_edPublic.GetEncoded());
 
     public (string SignatureBase64, string PublicKeyBase64) SignPayloadEd25519(byte[] payload)
     {
         var signer = new Ed25519Signer();
         signer.Init(true, _edPrivate);
         signer.BlockUpdate(payload, 0, payload.Length);
-        return (Convert.ToBase64String(signer.GenerateSignature()), Convert.ToBase64String(_edPublic.GetEncoded()));
+        return (Convert.ToBase64String(signer.GenerateSignature()), PublicKeyBase64);
     }
 
+    public async Task<List<SignatureFeedItem>> GetSignatureFeedAsync()
+    {
+        await using var c = await OpenAsync();
+        await using var cmd = c.CreateCommand();
+        cmd.CommandText = "SELECT sha256, threat_name, category, severity, added_at FROM signatures ORDER BY id ASC;";
+        var list = new List<SignatureFeedItem>();
+        await using var r = await cmd.ExecuteReaderAsync();
+        while (await r.ReadAsync())
+        {
+            var added = DateTime.TryParse(r.GetString(4), null, System.Globalization.DateTimeStyles.RoundtripKind, out var d) ? d.ToUniversalTime() : DateTime.UnixEpoch;
+            list.Add(new SignatureFeedItem(r.GetString(0).ToLowerInvariant(), r.GetString(1), r.GetString(2), r.GetString(3), added));
+        }
+        return list;
+    }
     private async Task<SqliteConnection> OpenAsync()
     {
         var c = new SqliteConnection(_connStr);
@@ -285,7 +360,13 @@ public sealed class CentralStore
         check.CommandText = "SELECT COUNT(*) FROM users;";
         if (Convert.ToInt32(await check.ExecuteScalarAsync()) == 0)
         {
-            await CreateUserAsync("admin", "admin@kryvnix.io", "Security Administrator", "KryvnixAdmin@2026", "Admin");
+            var seedPwd = _config["Seed:AdminPassword"];
+            if (string.IsNullOrWhiteSpace(seedPwd))
+            {
+                seedPwd = "KryvnixAdmin@2026";
+                _log.LogWarning("Seed:AdminPassword is not configured; seeding admin with the default password. Change it before any real deployment.");
+            }
+            await CreateUserAsync("admin", "admin@kryvnix.io", "Security Administrator", seedPwd, "Admin");
 
             await UpsertDeviceHeartbeatAsync(new HeartbeatRequest("KRV-DESKTOP-MAIN", "WORKSTATION-01", "Windows 11 Pro 24H2", "2.0.0", "v2026.11.25", true));
             await UpsertDeviceHeartbeatAsync(new HeartbeatRequest("KRV-FINANCE-02", "FINANCE-PC-02", "Windows 11 Enterprise", "2.0.0", "v2026.11.25", true));
@@ -330,7 +411,10 @@ public sealed class CentralStore
             await cmd.ExecuteNonQueryAsync();
             return user;
         }
-        catch { return null; }
+        catch (SqliteException ex) when (ex.SqliteErrorCode == 19 && ex.Message.Contains("UNIQUE", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
     }
 
     public async Task<ApiUser?> VerifyUserAsync(string identifier, string password)

@@ -20,7 +20,7 @@
 
                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
                         <TextBlock Text="Bảo vệ thời gian thực chủ động" FontSize="18" FontWeight="SemiBold" Foreground="#F8FAFC" />
-                        <TextBlock Text="Tự động kiểm tra mọi tệp tin mới tạo hoặc chỉnh sửa trong các thư mục trọng yếu bằng FileSystemWatcher và bộ phân tích đa tầng."
+                        <TextBlock Text="Tự động kiểm tra tệp mới tạo hoặc chỉnh sửa trong thư mục mẫu DemoSamples (gồm thư mục con) bằng FileSystemWatcher và bộ phân tích đa tầng."
                                    Style="{StaticResource SecondaryTextStyle}" TextWrapping="Wrap" Margin="0,3,0,0" />
                     </StackPanel>
 
@@ -94,6 +94,24 @@
                         </Border>
                     </Grid>
                 </StackPanel>
+            </Border>
+
+            <!-- Demo Sandbox info -->
+            <Border Style="{StaticResource KryvnixCardStyle}" Margin="0,16,0,0">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="{Binding DemoSandboxNote}" Style="{StaticResource SecondaryTextStyle}" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding SandboxFolder}" FontSize="11.5" Foreground="#7D91A8" TextTrimming="CharacterEllipsis" Margin="0,4,0,0" />
+                        <TextBlock Text="{Binding NetworkBlocklistSummary}" FontSize="12" Foreground="#38BDF8" TextWrapping="Wrap" Margin="0,6,0,0" />
+                    </StackPanel>
+                    <Button Grid.Column="1" Content="Mở thư mục mẫu" Command="{Binding OpenSampleFolderCommand}"
+                            Style="{StaticResource KryvnixSecondaryButton}"
+                            Padding="12,6" FontSize="12" VerticalAlignment="Center" Margin="16,0,0,0" />
+                </Grid>
             </Border>
 
             <!-- 4 Protection Modules (2x2 Grid) -->
@@ -342,7 +360,7 @@
                                                         </StackPanel>
                                                         <TextBlock Text="{Binding ExecutablePath}" FontSize="11" Foreground="#7D91A8" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
                                                     </StackPanel>
-                                                    <Button Grid.Column="1" Content="Dừng"
+                                                    <Button Grid.Column="1" Content="Dừng" IsEnabled="False" ToolTip="Đã tắt trong bản demo"
                                                             Command="{Binding DataContext.TerminateProcessCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                             CommandParameter="{Binding}"
                                                             Style="{StaticResource KryvnixDangerButton}" Padding="9,4" FontSize="11.5" VerticalAlignment="Center" />
@@ -380,10 +398,9 @@
                                                         </StackPanel>
                                                         <TextBlock Text="{Binding Command}" FontSize="11" Foreground="#7D91A8" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
                                                     </StackPanel>
-                                                    <Button Grid.Column="1" Content="Gỡ"
+                                                    <Button Grid.Column="1" Content="Gỡ" IsEnabled="False" ToolTip="Đã tắt trong bản demo"
                                                             Command="{Binding DataContext.RemoveStartupEntryCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                             CommandParameter="{Binding}"
-                                                            Visibility="{Binding CanRemove, Converter={StaticResource BoolToVis}}"
                                                             Style="{StaticResource KryvnixDangerButton}" Padding="9,4" FontSize="11.5" VerticalAlignment="Center" />
                                                 </Grid>
                                             </Border>

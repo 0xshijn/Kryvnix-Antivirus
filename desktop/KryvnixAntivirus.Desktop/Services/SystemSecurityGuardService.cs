@@ -120,23 +120,8 @@ public sealed class SystemSecurityGuardService : ISystemSecurityGuardService
         }, ct);
     }
 
-    public Task<bool> TerminateProcessAsync(int pid)
-    {
-        return Task.Run(() =>
-        {
-            try
-            {
-                using var proc = Process.GetProcessById(pid);
-                if (proc.Id == Environment.ProcessId) return false;
-                proc.Kill(entireProcessTree: true);
-                return true;
-            }
-            catch
-            {
-                return false;
-            }
-        });
-    }
+    /// <summary>Demo Sandbox: process termination is disabled. Process.Kill is never called.</summary>
+    public Task<bool> TerminateProcessAsync(int pid) => Task.FromResult(false);
 
     public Task<List<StartupGuardItem>> GetStartupEntriesAsync(CancellationToken ct = default)
     {
@@ -151,31 +136,8 @@ public sealed class SystemSecurityGuardService : ISystemSecurityGuardService
         }, ct);
     }
 
-    public bool RemoveHkcuStartupEntry(string entryName)
-    {
-        try
-        {
-            using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", writable: true);
-            if (key?.GetValue(entryName) is not null)
-            {
-                key.DeleteValue(entryName, throwOnMissingValue: false);
-                return true;
-            }
-
-            using var keyOnce = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\RunOnce", writable: true);
-            if (keyOnce?.GetValue(entryName) is not null)
-            {
-                keyOnce.DeleteValue(entryName, throwOnMissingValue: false);
-                return true;
-            }
-
-            return false;
-        }
-        catch
-        {
-            return false;
-        }
-    }
+    /// <summary>Demo Sandbox: startup entries are read-only. No registry value is ever deleted.</summary>
+    public bool RemoveHkcuStartupEntry(string entryName) => false;
 
     public Task<WindowsDefenderStatusInfo> GetWindowsDefenderStatusAsync(CancellationToken ct = default)
     {

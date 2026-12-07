@@ -202,7 +202,7 @@ public sealed class RealtimeProtectionState
 
 public sealed class AppSettings
 {
-    public bool StartWithWindows { get; set; } = true;
+    public bool StartWithWindows { get; set; }
     public bool MinimizeToTrayOnClose { get; set; } = true;
     public bool ShowDesktopNotifications { get; set; } = true;
     public int ScanThreadCount { get; set; } = Math.Max(2, Environment.ProcessorCount / 2);
@@ -215,7 +215,10 @@ public sealed class AppSettings
     public string BackendApiBaseUrl { get; set; } = "http://localhost:8080/api/v1";
     public int AutoUpdateIntervalHours { get; set; } = 4;
     public string DatabaseVersion { get; set; } = "v2025.01.15";
-    public long BaseSignatureCatalogCount { get; set; } = 1482640;
+    /// <summary>Base64 raw Ed25519 public key of the update server, pinned on first use (empty = not pinned yet).</summary>
+    public string UpdateServerPublicKey { get; set; } = string.Empty;
+    /// <summary>UTC time of the last automatic/background update check (null = never).</summary>
+    public DateTime? LastUpdateCheckUtc { get; set; }
     public string DeviceId { get; set; } = $"KRV-{Environment.MachineName.ToUpperInvariant()}";
     public bool HasPendingUpdate { get; set; } = true;
     public bool SimulateServiceUnavailable { get; set; }
@@ -223,6 +226,16 @@ public sealed class AppSettings
     public bool EnableTamperProtection { get; set; }
     public bool EnableContextMenuIntegration { get; set; }
     public string VirusTotalApiKey { get; set; } = string.Empty;
+    /// <summary>Extra user-defined IPv4 entries for the Network Shield blocklist ("a.b.c.d" or "a.b.c.d label").</summary>
+    public List<string> NetworkBlocklistEntries { get; set; } = [];
+}
+
+/// <summary>Non-detection notification raised by a realtime sensor (e.g. Network Shield) to be shown as a tray balloon.</summary>
+public sealed class SecurityAlert
+{
+    public string Title { get; set; } = string.Empty;
+    public string Message { get; set; } = string.Empty;
+    public bool IsWarning { get; set; } = true;
 }
 
 public sealed class EngineStatusSnapshot
@@ -255,6 +268,8 @@ public sealed class SignatureUpdateResult
     public long TotalSignatures { get; set; }
     public bool Ed25519Verified { get; set; }
     public string Message { get; set; } = string.Empty;
+    /// <summary>Fingerprint (first 16 hex chars of SHA-256) of the pinned update-server key, if any.</summary>
+    public string PinnedKeyFingerprint { get; set; } = string.Empty;
 }
 
 public sealed class UserAccount

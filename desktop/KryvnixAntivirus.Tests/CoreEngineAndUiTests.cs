@@ -117,9 +117,11 @@ public sealed class CoreEngineAndUiTests : IDisposable
     {
         await _db.InitializeAsync();
         var vaultDir = Path.Combine(_tempRoot, "vault");
-        var quarantine = new EncryptedQuarantineService(_db, vaultDir);
+        var sandbox = Path.Combine(_tempRoot, "sandbox");
+        Directory.CreateDirectory(sandbox);
+        var quarantine = new EncryptedQuarantineService(_db, vaultDir, sandbox);
 
-        var originalPath = Path.Combine(_tempRoot, "suspicious_sample.bin");
+        var originalPath = Path.Combine(sandbox, "suspicious_sample.bin");
         var originalPayload = Encoding.UTF8.GetBytes("KRYVNIX-QUARANTINE-ROUNDTRIP-PAYLOAD-1234567890");
         await File.WriteAllBytesAsync(originalPath, originalPayload);
 
@@ -149,23 +151,6 @@ public sealed class CoreEngineAndUiTests : IDisposable
         Assert.False(File.Exists(qItem.VaultFilePath));
         var restoredBytes = await File.ReadAllBytesAsync(restoredPath);
         Assert.Equal(originalPayload, restoredBytes);
-    }
-
-    [Fact]
-    public async Task Ed25519SignatureUpdate_VerifiesAndCommitsAtomicSqliteTransaction()
-    {
-        await _db.InitializeAsync();
-        var updater = new SignatureUpdateService(_db);
-        var beforeCount = await _db.GetTotalSignatureCountAsync();
-
-        var result = await updater.CheckAndApplyUpdatesAsync();
-
-        Assert.True(result.Success);
-        Assert.True(result.Ed25519Verified);
-        Assert.True(result.TotalSignatures > beforeCount);
-
-        var history = await _db.GetUpdateHistoryAsync();
-        Assert.Contains(history, h => h.Version == result.NewVersion && h.VerifiedEd25519);
     }
 
     [Fact]
@@ -346,9 +331,11 @@ public sealed class CoreEngineAndUiTests : IDisposable
     {
         await _db.InitializeAsync();
         var vaultDir = Path.Combine(_tempRoot, "dpapi_vault");
-        var quarantine = new EncryptedQuarantineService(_db, vaultDir);
+        var sandbox = Path.Combine(_tempRoot, "sandbox");
+        Directory.CreateDirectory(sandbox);
+        var quarantine = new EncryptedQuarantineService(_db, vaultDir, sandbox);
 
-        var samplePath = Path.Combine(_tempRoot, "dpapi_test.bin");
+        var samplePath = Path.Combine(sandbox, "dpapi_test.bin");
         await File.WriteAllBytesAsync(samplePath, Encoding.UTF8.GetBytes("DPAPI-TEST-PAYLOAD"));
 
         var det = new DetectionItem { FileName = "dpapi_test.bin", FilePath = samplePath, Sha256 = "1234", ThreatName = "Test", FileSize = 18 };

@@ -1,0 +1,2 @@
+# Keep sample bytes exact (the signature-match file is identified by its SHA-256)
+* -text

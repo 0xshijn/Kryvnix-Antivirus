@@ -26,6 +26,7 @@ public sealed class HybridScanEngineService : IScanEngineService
     private readonly ILocalDatabaseService _db;
     private readonly ILocalThreatAnalyzer _analyzer;
     private readonly IEngineIpcClient _ipcClient;
+    private readonly string _sandboxRoot;
 
     private CancellationTokenSource? _activeCts;
     private volatile bool _isPaused;
@@ -42,8 +43,10 @@ public sealed class HybridScanEngineService : IScanEngineService
     public HybridScanEngineService(
         ILocalDatabaseService db,
         ILocalThreatAnalyzer analyzer,
-        IEngineIpcClient ipcClient)
+        IEngineIpcClient ipcClient,
+        string? sandboxRoot = null)
     {
+        _sandboxRoot = string.IsNullOrWhiteSpace(sandboxRoot) ? DemoSandbox.Root : sandboxRoot;
         _db = db;
         _analyzer = analyzer;
         _ipcClient = ipcClient;
@@ -113,14 +116,33 @@ public sealed class HybridScanEngineService : IScanEngineService
         var settings = await _db.LoadSettingsAsync(token);
         var exclusions = await _db.GetExclusionsAsync(token);
 
-        var targets = ResolveTargets(mode, customTargets);
+        List<string> targets;
+        try
+        {
+            targets = ResolveTargets(mode, customTargets, _sandboxRoot);
+        }
+        catch
+        {
+            _isScanning = false;
+            _activeCts?.Dispose();
+            _activeCts = null;
+            throw;
+        }
         var targetLabel = targets.Count == 1 ? targets[0] : $"{targets.Count} vị trí ({mode})";
 
-        // Attempt optional handshake with native C++ pipe if enabled
-        if (settings.UseNativeServiceWhenAvailable)
+        // One handshake per scan; the native engine is only an EXTRA layer on top of the managed pipeline.
+        bool nativeAvailable = false;
+        if (settings.UseNativeServiceWhenAvailable && !settings.SimulateServiceUnavailable)
         {
-            _ = await _ipcClient.CheckStatusAsync(settings.NamedPipeName, settings.SimulateServiceUnavailable, token);
+            try
+            {
+                var handshake = await _ipcClient.CheckStatusAsync(settings.NamedPipeName, settings.SimulateServiceUnavailable, token);
+                nativeAvailable = handshake.IsNativeServiceConnected;
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+            catch { nativeAvailable = false; }
         }
+        var pipeName = settings.NamedPipeName;
 
         var detections = new ConcurrentBag<DetectionItem>();
         int filesScanned = 0;
@@ -157,6 +179,10 @@ public sealed class HybridScanEngineService : IScanEngineService
                 innerCt.ThrowIfCancellationRequested();
 
                 var detection = await _analyzer.AnalyzeFileAsync(filePath, settings.HeuristicThreshold, maxBytes, innerCt);
+                if (detection is null && nativeAvailable)
+                {
+                    detection = await TryNativeScanAsync(pipeName, filePath, innerCt, () => nativeAvailable = false);
+                }
                 if (detection is not null)
                 {
                     detection.ScanSessionId = sessionId;
@@ -260,43 +286,65 @@ public sealed class HybridScanEngineService : IScanEngineService
         return summary;
     }
 
-    private static List<string> ResolveTargets(ScanMode mode, IReadOnlyList<string>? customTargets)
+    private async Task<DetectionItem?> TryNativeScanAsync(string pipeName, string filePath, CancellationToken ct, Action disableNative)
     {
-        if (customTargets is { Count: > 0 })
+        try
         {
-            return customTargets.Where(t => Directory.Exists(t) || File.Exists(t)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        }
-
-        var list = new List<string>();
-        var userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        var downloads = Path.Combine(userProfile, "Downloads");
-        var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-        var startup = Environment.GetFolderPath(Environment.SpecialFolder.Startup);
-        var temp = Path.GetTempPath();
-
-        if (mode == ScanMode.Quick)
-        {
-            foreach (var path in new[] { downloads, desktop, startup, temp })
+            var res = await _ipcClient.ScanFileAsync(pipeName, filePath, 3000, ct);
+            if (res is null)
             {
-                if (Directory.Exists(path)) list.Add(path);
+                disableNative(); // engine vanished / errored: stay managed-only for the rest of this scan
+                return null;
             }
-        }
-        else if (mode == ScanMode.Full)
-        {
-            var docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
-            var appData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            foreach (var path in new[] { downloads, desktop, docs, startup, temp, appData })
+            if (!res.Infected) return null;
+
+            var fi = new FileInfo(filePath);
+            return new DetectionItem
             {
-                if (Directory.Exists(path)) list.Add(path);
-            }
+                FileName = fi.Name,
+                FilePath = filePath,
+                Sha256 = res.Sha256,
+                ThreatName = string.IsNullOrWhiteSpace(res.ThreatName) ? "Native.Detection" : res.ThreatName,
+                Category = ThreatCategory.Other,
+                Severity = ThreatSeverity.High,
+                DetectionMethod = "Native Engine (C++)",
+                HeuristicScore = 90,
+                Entropy = res.Entropy,
+                FileSize = res.Size > 0 ? res.Size : fi.Length,
+                ActionTaken = "Detected",
+                DetectedAt = DateTime.Now
+            };
         }
-
-        if (list.Count == 0 && Directory.Exists(userProfile))
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
-            list.Add(userProfile);
+            throw;
+        }
+        catch
+        {
+            disableNative();
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Demo Sandbox: Quick/Full always map to the sandbox root; custom targets must lie inside it.
+    /// </summary>
+    public static List<string> ResolveTargets(ScanMode mode, IReadOnlyList<string>? customTargets, string? sandboxRoot = null)
+    {
+        var root = string.IsNullOrWhiteSpace(sandboxRoot) ? DemoSandbox.Root : sandboxRoot;
+
+        if (mode == ScanMode.Custom || customTargets is { Count: > 0 })
+        {
+            var allowed = (customTargets ?? [])
+                .Where(t => DemoSandbox.IsInside(t, root) && (Directory.Exists(t) || File.Exists(t)))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            if (allowed.Count == 0) throw new InvalidOperationException(DemoSandbox.RefusalMessage);
+            return allowed;
         }
 
-        return list;
+        Directory.CreateDirectory(root);
+        return [root];
     }
 
     private List<string> EnumerateFilesSafe(IReadOnlyList<string> targets, ScanMode mode, IReadOnlyList<ExclusionItem> exclusions, CancellationToken ct)

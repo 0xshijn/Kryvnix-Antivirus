@@ -14,10 +14,14 @@ public interface IQuarantineService
     Task<List<QuarantineItem>> GetAllItemsAsync(CancellationToken ct = default);
 }
 
+/// <summary>Raised when a quarantine/restore operation cannot be carried out; the message is user-facing (Vietnamese).</summary>
+public sealed class QuarantineOperationException(string message) : Exception(message);
+
 public sealed class EncryptedQuarantineService : IQuarantineService
 {
     private readonly ILocalDatabaseService _db;
     private readonly string _keyFilePath;
+    private readonly string _sandboxRoot;
 
     public string VaultDirectory { get; }
 
@@ -29,9 +33,10 @@ public sealed class EncryptedQuarantineService : IQuarantineService
     {
     }
 
-    public EncryptedQuarantineService(ILocalDatabaseService db, string vaultDirectory)
+    public EncryptedQuarantineService(ILocalDatabaseService db, string vaultDirectory, string? sandboxRoot = null)
     {
         _db = db;
+        _sandboxRoot = string.IsNullOrWhiteSpace(sandboxRoot) ? DemoSandbox.Root : sandboxRoot;
         VaultDirectory = vaultDirectory;
         Directory.CreateDirectory(VaultDirectory);
         _keyFilePath = Path.Combine(VaultDirectory, ".vault.key");
@@ -86,6 +91,11 @@ public sealed class EncryptedQuarantineService : IQuarantineService
         string tagB64 = string.Empty;
         long fileSize = detection.FileSize;
 
+        if (!DemoSandbox.IsInside(detection.FilePath, _sandboxRoot))
+        {
+            throw new QuarantineOperationException(DemoSandbox.FileOperationRefusalMessage);
+        }
+
         if (File.Exists(detection.FilePath))
         {
             var plaintext = await File.ReadAllBytesAsync(detection.FilePath, ct);
@@ -119,9 +129,12 @@ public sealed class EncryptedQuarantineService : IQuarantineService
                 File.SetAttributes(detection.FilePath, FileAttributes.Normal);
                 File.Delete(detection.FilePath);
             }
-            catch
+            catch (Exception ex)
             {
-                // If locked, record stays tracked
+                // The original is still on disk: do not claim it is quarantined. Roll back the vault copy.
+                try { if (File.Exists(vaultFilePath)) File.Delete(vaultFilePath); } catch { /* best effort */ }
+                throw new QuarantineOperationException(
+                    $"Không thể xóa tệp gốc '{detection.FileName}' (tệp đang bị khóa hoặc không đủ quyền): {ex.Message}. Tệp chưa được cách ly.");
             }
         }
 
@@ -162,7 +175,16 @@ public sealed class EncryptedQuarantineService : IQuarantineService
     {
         var targetPath = string.IsNullOrWhiteSpace(customDestinationPath) ? item.OriginalPath : customDestinationPath;
 
-        if (!string.IsNullOrWhiteSpace(item.VaultFilePath) && File.Exists(item.VaultFilePath))
+        if (string.IsNullOrWhiteSpace(item.VaultFilePath) || !File.Exists(item.VaultFilePath))
+        {
+            throw new QuarantineOperationException("Mục mẫu (demo) không có tệp mã hóa để khôi phục");
+        }
+
+        if (!DemoSandbox.IsInside(targetPath, _sandboxRoot))
+        {
+            throw new QuarantineOperationException(DemoSandbox.FileOperationRefusalMessage);
+        }
+
         {
             var blob = await File.ReadAllBytesAsync(item.VaultFilePath, ct);
             if (blob.Length < 32 || blob[0] != (byte)'K' || blob[1] != (byte)'Q' || blob[2] != (byte)'V' || blob[3] != (byte)'1')
@@ -207,7 +229,8 @@ public sealed class EncryptedQuarantineService : IQuarantineService
 
     public async Task DeletePermanentlyAsync(QuarantineItem item, CancellationToken ct = default)
     {
-        if (!string.IsNullOrWhiteSpace(item.VaultFilePath) && File.Exists(item.VaultFilePath))
+        if (!string.IsNullOrWhiteSpace(item.VaultFilePath) && File.Exists(item.VaultFilePath)
+            && DemoSandbox.IsInside(item.VaultFilePath, VaultDirectory))
         {
             try
             {

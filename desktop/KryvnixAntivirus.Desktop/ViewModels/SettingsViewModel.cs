@@ -106,7 +106,7 @@ public partial class SettingsViewModel : ObservableObject
     {
         SyncAccountInfo();
         var s = await _db.LoadSettingsAsync();
-        StartWithWindows = s.StartWithWindows;
+        StartWithWindows = false; // Demo Sandbox: no registry writes, feature unavailable
         MinimizeToTrayOnClose = s.MinimizeToTrayOnClose;
         ShowDesktopNotifications = s.ShowDesktopNotifications;
         ScanThreadCount = s.ScanThreadCount;
@@ -121,7 +121,7 @@ public partial class SettingsViewModel : ObservableObject
         SimulateServiceUnavailable = s.SimulateServiceUnavailable;
         EnableAiPeClassifier = s.EnableAiPeClassifier;
         EnableTamperProtection = s.EnableTamperProtection;
-        EnableContextMenuIntegration = _shellIntegration.IsContextMenuRegistered();
+        EnableContextMenuIntegration = false; // Demo Sandbox: no registry writes, feature unavailable
         VirusTotalApiKey = s.VirusTotalApiKey;
 
         EngineModeLabel = _appState.EngineStatus.EngineModeLabel;
@@ -132,7 +132,6 @@ public partial class SettingsViewModel : ObservableObject
     private async Task SaveSettingsAsync()
     {
         var existing = await _db.LoadSettingsAsync();
-        existing.StartWithWindows = StartWithWindows;
         existing.MinimizeToTrayOnClose = MinimizeToTrayOnClose;
         existing.ShowDesktopNotifications = ShowDesktopNotifications;
         existing.ScanThreadCount = ScanThreadCount;
@@ -146,22 +145,12 @@ public partial class SettingsViewModel : ObservableObject
         existing.SimulateServiceUnavailable = SimulateServiceUnavailable;
         existing.EnableAiPeClassifier = EnableAiPeClassifier;
         existing.EnableTamperProtection = EnableTamperProtection;
-        existing.EnableContextMenuIntegration = EnableContextMenuIntegration;
         existing.VirusTotalApiKey = VirusTotalApiKey.Trim();
-
-        if (EnableContextMenuIntegration)
-        {
-            _shellIntegration.RegisterContextMenu();
-        }
-        else
-        {
-            _shellIntegration.UnregisterContextMenu();
-        }
 
         await _db.SaveSettingsAsync(existing);
         await _appState.RefreshGlobalStateAsync();
         EngineModeLabel = _appState.EngineStatus.EngineModeLabel;
-        StatusMessage = "Đã lưu cấu hình thành công (kèm cài đặt Shell Context Menu, AI PE & Tamper Protection).";
+        StatusMessage = "Đã lưu cấu hình thành công (Khởi động cùng Windows và menu chuột phải không khả dụng trong bản demo).";
     }
 
     [RelayCommand]

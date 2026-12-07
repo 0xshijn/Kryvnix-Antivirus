@@ -29,7 +29,7 @@ public interface ILocalDatabaseService
     Task AddExclusionAsync(ExclusionItem exclusion, CancellationToken ct = default);
     Task RemoveExclusionAsync(string exclusionId, CancellationToken ct = default);
     Task<List<UpdateHistoryItem>> GetUpdateHistoryAsync(CancellationToken ct = default);
-    Task ApplySignatureUpdateTransactionAsync(string newVersion, List<MalwareSignatureRecord> newSignatures, string changelog, bool verifiedEd25519, CancellationToken ct = default);
+    Task<(int Inserted, long Total)> ApplySignatureUpdateTransactionAsync(string newVersion, List<MalwareSignatureRecord> newSignatures, string changelog, bool verifiedEd25519, CancellationToken ct = default);
     Task<AppSettings> LoadSettingsAsync(CancellationToken ct = default);
     Task SaveSettingsAsync(AppSettings settings, CancellationToken ct = default);
     Task<RealtimeProtectionState> LoadRealtimeStateAsync(CancellationToken ct = default);
@@ -223,6 +223,9 @@ public sealed class LocalDatabaseService : ILocalDatabaseService
                 await SeedInitialDataInternalAsync(conn, ct);
             }
 
+            // Always (also for pre-existing databases): make sure the demo sample signatures exist.
+            await EnsureDemoSignaturesAsync(conn, ct);
+
             _initialized = true;
         }
         finally
@@ -249,6 +252,21 @@ public sealed class LocalDatabaseService : ILocalDatabaseService
             """;
         await cmd.ExecuteNonQueryAsync(ct);
         await SeedInitialDataInternalAsync(conn, ct);
+        await EnsureDemoSignaturesAsync(conn, ct);
+    }
+
+    /// <summary>Idempotently inserts the demo signatures (INSERT OR IGNORE) used by the sample set in /samples.</summary>
+    private static async Task EnsureDemoSignaturesAsync(SqliteConnection conn, CancellationToken ct)
+    {
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            INSERT OR IGNORE INTO malware_signatures (sha256, threat_name, category, severity, package_version, added_at)
+            VALUES ($sha, $name, 'Trojan', 'High', 'demo', $added);
+            """;
+        cmd.Parameters.AddWithValue("$sha", Services.DemoSampleCatalog.SignatureMatchSha256);
+        cmd.Parameters.AddWithValue("$name", Services.DemoSampleCatalog.SignatureMatchThreatName);
+        cmd.Parameters.AddWithValue("$added", DateTime.Now.ToString("O"));
+        await cmd.ExecuteNonQueryAsync(ct);
     }
 
     private async Task SeedInitialDataInternalAsync(SqliteConnection conn, CancellationToken ct)
@@ -582,7 +600,7 @@ public sealed class LocalDatabaseService : ILocalDatabaseService
             ThreatsDetected = totalDetections,
             ActiveThreatsCount = activeUnresolved,
             QuarantinedFilesCount = quarantinedCount,
-            DatabaseSignaturesCount = settings.BaseSignatureCatalogCount + Math.Max(0, localSigRows - 10),
+            DatabaseSignaturesCount = localSigRows,
             DatabaseVersion = settings.DatabaseVersion,
             LastScanTime = lastScanTime,
             ThreatBreakdown = breakdown
@@ -619,11 +637,9 @@ public sealed class LocalDatabaseService : ILocalDatabaseService
     {
         await InitializeAsync(ct);
         await using var conn = await OpenConnectionAsync(ct);
-        var settings = await LoadSettingsInternalAsync(conn, ct);
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = "SELECT COUNT(*) FROM malware_signatures;";
-        var localRows = Convert.ToInt64(await cmd.ExecuteScalarAsync(ct));
-        return settings.BaseSignatureCatalogCount + Math.Max(0, localRows - 10);
+        return Convert.ToInt64(await cmd.ExecuteScalarAsync(ct));
     }
 
     public async Task RecordScanSessionAsync(ScanSummary summary, CancellationToken ct = default)
@@ -980,7 +996,7 @@ public sealed class LocalDatabaseService : ILocalDatabaseService
         return list;
     }
 
-    public async Task ApplySignatureUpdateTransactionAsync(
+    public async Task<(int Inserted, long Total)> ApplySignatureUpdateTransactionAsync(
         string newVersion,
         List<MalwareSignatureRecord> newSignatures,
         string changelog,
@@ -1012,9 +1028,15 @@ public sealed class LocalDatabaseService : ILocalDatabaseService
             insertedCount += await cmd.ExecuteNonQueryAsync(ct);
         }
 
-        var deltaCount = Math.Max(insertedCount, 8420);
+        long totalRows;
+        await using (var countCmd = conn.CreateCommand())
+        {
+            countCmd.Transaction = tx;
+            countCmd.CommandText = "SELECT COUNT(*) FROM malware_signatures;";
+            totalRows = Convert.ToInt64(await countCmd.ExecuteScalarAsync(ct));
+        }
+
         settings.DatabaseVersion = newVersion;
-        settings.BaseSignatureCatalogCount += deltaCount;
         settings.HasPendingUpdate = false;
 
         await UpsertSettingAsync(conn, tx, "app_settings_json", JsonSerializer.Serialize(settings), ct);
@@ -1028,8 +1050,8 @@ public sealed class LocalDatabaseService : ILocalDatabaseService
                 """;
             histCmd.Parameters.AddWithValue("$id", Guid.NewGuid().ToString("N"));
             histCmd.Parameters.AddWithValue("$ver", newVersion);
-            histCmd.Parameters.AddWithValue("$added", deltaCount);
-            histCmd.Parameters.AddWithValue("$total", settings.BaseSignatureCatalogCount);
+            histCmd.Parameters.AddWithValue("$added", insertedCount);
+            histCmd.Parameters.AddWithValue("$total", totalRows);
             histCmd.Parameters.AddWithValue("$ed", verifiedEd25519 ? 1 : 0);
             histCmd.Parameters.AddWithValue("$notes", changelog);
             histCmd.Parameters.AddWithValue("$dt", now.ToString("O"));
@@ -1037,6 +1059,7 @@ public sealed class LocalDatabaseService : ILocalDatabaseService
         }
 
         await tx.CommitAsync(ct);
+        return (insertedCount, totalRows);
     }
 
     public async Task<AppSettings> LoadSettingsAsync(CancellationToken ct = default)

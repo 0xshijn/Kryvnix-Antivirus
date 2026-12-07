@@ -1,4 +1,4 @@
-using System.Net.Http;
+﻿using System.Net.Http;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
@@ -10,9 +10,20 @@ namespace KryvnixAntivirus.Desktop.Services;
 public interface IBackendApiClient
 {
     Task<bool> SendDeviceHeartbeatAsync(CancellationToken ct = default);
+    /// <summary>Sends a heartbeat and returns the commands queued for this device by the admin console.</summary>
+    Task<HeartbeatResult> SendHeartbeatWithCommandsAsync(CancellationToken ct = default);
     Task ReportDetectionAsync(DetectionItem detection, CancellationToken ct = default);
     Task<int> FlushOfflineSyncQueueAsync(CancellationToken ct = default);
 }
+
+/// <summary>Result of a heartbeat: <see cref="Ok"/> only when the backend answered 2xx.</summary>
+public sealed record HeartbeatResult(bool Ok, IReadOnlyList<RemoteCommand> Commands)
+{
+    public static HeartbeatResult Failed { get; } = new(false, []);
+}
+
+/// <summary>A pending remote command (e.g. "SCAN:Quick"); <see cref="Id"/> is null when the server sent a bare string.</summary>
+public sealed record RemoteCommand(string? Id, string Command);
 
 public sealed class BackendApiClient : IBackendApiClient
 {
@@ -27,6 +38,9 @@ public sealed class BackendApiClient : IBackendApiClient
     }
 
     public async Task<bool> SendDeviceHeartbeatAsync(CancellationToken ct = default)
+        => (await SendHeartbeatWithCommandsAsync(ct)).Ok;
+
+    public async Task<HeartbeatResult> SendHeartbeatWithCommandsAsync(CancellationToken ct = default)
     {
         var settings = await _db.LoadSettingsAsync(ct);
         var realtime = await _db.LoadRealtimeStateAsync(ct);
@@ -43,22 +57,74 @@ public sealed class BackendApiClient : IBackendApiClient
 
         try
         {
+            // Heartbeats are not queued while offline: a stale heartbeat carries no value once connectivity returns.
             var url = $"{settings.BackendApiBaseUrl.TrimEnd('/')}/devices/heartbeat";
             using var resp = await _httpClient.PostAsJsonAsync(url, payload, ct);
-            if (resp.IsSuccessStatusCode)
-            {
-                await FlushOfflineSyncQueueAsync(ct);
-                return true;
-            }
-            return false;
+            if (!resp.IsSuccessStatusCode) return HeartbeatResult.Failed;
+
+            var commands = ParseCommands(await resp.Content.ReadAsStringAsync(ct));
+            await FlushOfflineSyncQueueAsync(ct);
+            return new HeartbeatResult(true, commands);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
         }
         catch
         {
-            await _db.EnqueueSyncPayloadAsync("/devices/heartbeat", JsonSerializer.Serialize(payload), ct);
-            return false;
+            return HeartbeatResult.Failed;
         }
     }
 
+    /// <summary>Defensively parses <c>pendingCommands</c>: items may be plain strings or objects with command/Command (+ optional id).</summary>
+    public static IReadOnlyList<RemoteCommand> ParseCommands(string? json)
+    {
+        var list = new List<RemoteCommand>();
+        if (string.IsNullOrWhiteSpace(json)) return list;
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object) return list;
+
+            JsonElement arr = default;
+            var found = false;
+            foreach (var prop in doc.RootElement.EnumerateObject())
+            {
+                if (string.Equals(prop.Name, "pendingCommands", StringComparison.OrdinalIgnoreCase))
+                {
+                    arr = prop.Value;
+                    found = true;
+                    break;
+                }
+            }
+            if (!found || arr.ValueKind != JsonValueKind.Array) return list;
+
+            foreach (var item in arr.EnumerateArray())
+            {
+                if (item.ValueKind == JsonValueKind.String)
+                {
+                    var s = item.GetString();
+                    if (!string.IsNullOrWhiteSpace(s)) list.Add(new RemoteCommand(null, s.Trim()));
+                }
+                else if (item.ValueKind == JsonValueKind.Object)
+                {
+                    string? cmd = null, id = null;
+                    foreach (var p in item.EnumerateObject())
+                    {
+                        if (p.Value.ValueKind is not (JsonValueKind.String or JsonValueKind.Number)) continue;
+                        if (string.Equals(p.Name, "command", StringComparison.OrdinalIgnoreCase)) cmd = p.Value.ToString();
+                        else if (string.Equals(p.Name, "id", StringComparison.OrdinalIgnoreCase)) id = p.Value.ToString();
+                    }
+                    if (!string.IsNullOrWhiteSpace(cmd)) list.Add(new RemoteCommand(id, cmd.Trim()));
+                }
+            }
+        }
+        catch (JsonException)
+        {
+            // Malformed body: ignore commands
+        }
+        return list;
+    }
     public async Task ReportDetectionAsync(DetectionItem detection, CancellationToken ct = default)
     {
         var settings = await _db.LoadSettingsAsync(ct);

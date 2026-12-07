@@ -1,0 +1,3 @@
+KRYVNIX DEMO SIGNATURE-MATCH SAMPLE v1
+Tep mau vo hai dung de kiem thu phat hien theo chu ky SHA-256.
+Harmless demo file: it is detected only because its SHA-256 is in the demo signature list.

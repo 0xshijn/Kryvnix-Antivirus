@@ -115,7 +115,7 @@
                                                     CommandParameter="{Binding}"
                                                     Style="{StaticResource KryvnixSecondaryButton}"
                                                     Padding="12,6" Margin="0,0,6,0" />
-                                            <Button Content="Lưu nơi khác"
+                                            <Button Content="Lưu nơi khác" IsEnabled="False" ToolTip="Đã tắt trong bản demo"
                                                     Command="{Binding DataContext.RestoreToCustomPathCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                     CommandParameter="{Binding}"
                                                     Style="{StaticResource KryvnixSecondaryButton}"

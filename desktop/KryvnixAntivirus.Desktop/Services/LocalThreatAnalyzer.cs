@@ -38,6 +38,9 @@ public sealed class LocalThreatAnalyzer : ILocalThreatAnalyzer
         ("YARA.Kryvnix.TestTrojan", "KRYVNIX-SIMULATED-THREAT-MARKER", ThreatCategory.Trojan, ThreatSeverity.High)
     ];
 
+    /// <summary>Real number of built-in YARA-style pattern rules shipped in this analyzer.</summary>
+    public static int BuiltInRuleCount => YaraStyleRules.Length;
+
     private static readonly (string ApiName, int Weight)[] SuspiciousWin32Imports =
     [
         ("VirtualAllocEx", 18),
@@ -62,6 +65,10 @@ public sealed class LocalThreatAnalyzer : ILocalThreatAnalyzer
         _authenticode = authenticode ?? new AuthenticodeVerifier();
         _mlClassifier = mlClassifier ?? new PeMlClassifierService();
     }
+
+    /// <summary>PE heuristics apply only to executable extensions AND samples of at least 256 bytes (parenthesised: the length guard covers every extension).</summary>
+    public static bool ShouldInspectAsPe(string extension, int sampleLength)
+        => (extension is ".exe" or ".dll" or ".scr" or ".sys") && sampleLength >= 256;
 
     public async Task<string> ComputeSha256Async(string filePath, CancellationToken ct = default)
     {
@@ -309,7 +316,7 @@ public sealed class LocalThreatAnalyzer : ILocalThreatAnalyzer
         }
 
         // 4. PE Parser + Entropy + Import Heuristic + Offline AI ML PE Classifier
-        if (ext is ".exe" or ".dll" or ".scr" or ".sys" && sampleBytes.Length >= 256)
+        if (ShouldInspectAsPe(ext, sampleBytes.Length))
         {
             var (isPe, score, maxEntropy, indicators) = AnalyzePeAndHeuristics(sampleBytes);
             var ml = _mlClassifier.ClassifyPe(sampleBytes, isSigned);

@@ -10,6 +10,14 @@ dist/
 .vs/
 .vscode/
 
+# Release packaging (dotnet publish, CI staging, Inno Setup output)
+publish/
+release/
+staging/
+installer/output/
+*.zip
+!samples/*.zip
+
 # C++ / CMake / vcpkg
 CMakeCache.txt
 CMakeFiles/
@@ -36,3 +44,7 @@ node_modules/
 # OS
 Thumbs.db
 .DS_Store
+
+# Demo sample set must be committed (contains .exe/.zip stubs)
+!samples/
+!samples/**
