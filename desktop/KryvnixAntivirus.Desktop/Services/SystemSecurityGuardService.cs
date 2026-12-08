@@ -43,6 +43,9 @@ public sealed class SystemSecurityGuardService : ISystemSecurityGuardService
         _authenticode = authenticode;
     }
 
+    /// <summary>
+    /// Liệt kê tiến trình đang chạy và xác thực chữ ký số Authenticode để phát hiện tiến trình lạ chạy từ Temp/Downloads.
+    /// </summary>
     public Task<List<ProcessMonitorItem>> GetMonitoredProcessesAsync(CancellationToken ct = default)
     {
         return Task.Run(() =>
@@ -72,7 +75,7 @@ public sealed class SystemSecurityGuardService : ISystemSecurityGuardService
                     bool isSigned = false;
                     string signer = "Không có chữ ký số";
 
-                    // Verify Authenticode on non-System32 or suspicious-path executables
+                    // Xác thực chữ ký số Authenticode đối với tệp ngoài System32 hoặc nằm trong thư mục tạm/tải về
                     if (inSuspiciousDir || !lowerPath.StartsWith(@"c:\windows\system32\", StringComparison.OrdinalIgnoreCase))
                     {
                         var auth = _authenticode.VerifyFile(path);
@@ -120,9 +123,10 @@ public sealed class SystemSecurityGuardService : ISystemSecurityGuardService
         }, ct);
     }
 
-    /// <summary>Demo Sandbox: process termination is disabled. Process.Kill is never called.</summary>
+    /// <summary>Chế độ Demo Sandbox: tắt chức năng dừng tiến trình (không bao giờ gọi Process.Kill).</summary>
     public Task<bool> TerminateProcessAsync(int pid) => Task.FromResult(false);
 
+    /// <summary>Đọc các khóa tự khởi động Registry (HKCU/HKLM Run) ở chế độ chỉ đọc để phát hiện lệnh khởi động đáng ngờ.</summary>
     public Task<List<StartupGuardItem>> GetStartupEntriesAsync(CancellationToken ct = default)
     {
         return Task.Run(() =>
@@ -136,16 +140,19 @@ public sealed class SystemSecurityGuardService : ISystemSecurityGuardService
         }, ct);
     }
 
-    /// <summary>Demo Sandbox: startup entries are read-only. No registry value is ever deleted.</summary>
+    /// <summary>Chế độ Demo Sandbox: danh sách Startup chỉ để xem, không xóa bất kỳ khóa Registry nào.</summary>
     public bool RemoveHkcuStartupEntry(string entryName) => false;
 
+    /// <summary>
+    /// Slide 10 / Chương 4.4: Truy vấn trạng thái thực tế của Windows Defender (Minifilter WdFilter.sys, Engine MsMpEng.exe và lệnh Get-MpComputerStatus).
+    /// </summary>
     public Task<WindowsDefenderStatusInfo> GetWindowsDefenderStatusAsync(CancellationToken ct = default)
     {
         return Task.Run(() =>
         {
             var info = new WindowsDefenderStatusInfo { CheckedAt = DateTime.Now };
 
-            // Check live MsMpEng process directly
+            // 1. Kiểm tra tiến trình lõi Scan Engine (MsMpEng.exe) của Windows Defender có đang chạy không
             try
             {
                 var mpProcs = Process.GetProcessesByName("MsMpEng");
@@ -154,10 +161,10 @@ public sealed class SystemSecurityGuardService : ISystemSecurityGuardService
             }
             catch
             {
-                // Ignore
+                // Bỏ qua nếu không đủ quyền đọc tiến trình hệ thống
             }
 
-            // Check WdFilter minifilter registration in Windows Services Registry
+            // 2. Kiểm tra driver nhân Minifilter (WdFilter.sys) đã được đăng ký trong Windows Services Registry chưa
             try
             {
                 using var wdKey = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\WdFilter", false);
@@ -165,10 +172,10 @@ public sealed class SystemSecurityGuardService : ISystemSecurityGuardService
             }
             catch
             {
-                // Ignore
+                // Bỏ qua nếu bị giới hạn quyền Registry
             }
 
-            // Query real Get-MpComputerStatus via PowerShell (Slide 10 / Chapter 4.4)
+            // 3. Chạy lệnh PowerShell Get-MpComputerStatus & Get-MpThreatDetection lấy trạng thái bảo vệ thực tế của Windows Defender
             try
             {
                 var psi = new ProcessStartInfo

@@ -42,18 +42,21 @@ public sealed class EncryptedQuarantineService : IQuarantineService
         _keyFilePath = Path.Combine(VaultDirectory, ".vault.key");
     }
 
+    /// <summary>
+    /// Lấy hoặc tạo mới khóa AES-256 (32 byte) và bọc bảo vệ bằng Windows DPAPI (định dạng KDP1 gắn theo tài khoản Windows hiện tại).
+    /// </summary>
     private byte[] GetOrCreateVaultKey()
     {
         if (File.Exists(_keyFilePath))
         {
             var raw = File.ReadAllBytes(_keyFilePath);
-            // DPAPI-protected format: "KDP1" (4) + DPAPI blob
+            // Định dạng khóa đã bọc DPAPI: 4 byte "KDP1" + khối dữ liệu mã hóa DPAPI
             if (raw.Length > 4 && raw[0] == (byte)'K' && raw[1] == (byte)'D' && raw[2] == (byte)'P' && raw[3] == (byte)'1')
             {
                 return ProtectedData.Unprotect(raw[4..], null, DataProtectionScope.CurrentUser);
             }
 
-            // Migrate legacy raw 32-byte key to DPAPI automatically
+            // Tự động nâng cấp khóa thô 32 byte cũ sang định dạng bọc DPAPI an toàn
             if (raw.Length == 32)
             {
                 WriteDpapiProtectedKey(raw);
@@ -61,7 +64,7 @@ public sealed class EncryptedQuarantineService : IQuarantineService
             }
         }
 
-        var key = RandomNumberGenerator.GetBytes(32); // 256-bit AES key
+        var key = RandomNumberGenerator.GetBytes(32); // Sinh khóa ngẫu nhiên AES 256-bit
         WriteDpapiProtectedKey(key);
         return key;
     }
@@ -83,6 +86,9 @@ public sealed class EncryptedQuarantineService : IQuarantineService
         }
     }
 
+    /// <summary>
+    /// Cách ly tệp nguy hiểm: mã hóa toàn bộ tệp bằng AES-256-GCM (kèm Nonce 12 byte + Auth Tag 16 byte -> tệp .kqv), sau đó xóa tệp gốc.
+    /// </summary>
     public async Task<QuarantineItem> QuarantineFileAsync(DetectionItem detection, CancellationToken ct = default)
     {
         var id = Guid.NewGuid().ToString("N");
@@ -111,7 +117,7 @@ public sealed class EncryptedQuarantineService : IQuarantineService
                 aes.Encrypt(nonce, plaintext, ciphertext, tag);
             }
 
-            // Vault file format: "KQV1" (4) + nonce (12) + tag (16) + ciphertext
+            // Định dạng tệp cách ly .kqv: "KQV1" (4 byte) + Nonce (12 byte) + Tag xác thực (16 byte) + Bản mã AES-256-GCM
             await using (var fs = new FileStream(vaultFilePath, FileMode.Create, FileAccess.Write, FileShare.None))
             {
                 await fs.WriteAsync("KQV1"u8.ToArray(), ct);
@@ -123,7 +129,7 @@ public sealed class EncryptedQuarantineService : IQuarantineService
             nonceB64 = Convert.ToBase64String(nonce);
             tagB64 = Convert.ToBase64String(tag);
 
-            // Remove original file after verified encryption
+            // Chỉ xóa tệp gốc sau khi đã ghi và xác thực xong bản mã trong Khu cách ly
             try
             {
                 File.SetAttributes(detection.FilePath, FileAttributes.Normal);

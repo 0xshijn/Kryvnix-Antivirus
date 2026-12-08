@@ -3,9 +3,11 @@
 #include <shellapi.h>
 #include <stdio.h>
 
-/* Harmless Academic Decoy PE: displays the embedded invoice PDF so users see
-   how real-world .pdf.exe decoys open a genuine document to avoid suspicion. */
+/* Mẫu thử học thuật 100% VÔ HẠI (kỹ thuật Decoy .pdf.exe):
+   Khi bấm đúp, chương trình chỉ trích xuất trang hóa đơn PDF mẫu từ tài nguyên RCDATA (ID 101)
+   ra %TEMP% và mở xem bình thường bằng trình duyệt / PDF Reader — không có hành vi mã độc nào. */
 static int open_embedded_resource(const char *out_filename) {
+    // 1. Nạp dữ liệu PDF mẫu từ tài nguyên RCDATA
     HRSRC res = FindResourceA(NULL, MAKEINTRESOURCEA(101), RT_RCDATA);
     if (!res) return 1;
     HGLOBAL loaded = LoadResource(NULL, res);
@@ -14,6 +16,7 @@ static int open_embedded_resource(const char *out_filename) {
     const void *data = LockResource(loaded);
     if (!data || size == 0) return 1;
 
+    // 2. Ghi tệp PDF tạm ra %TEMP% và mở hiển thị
     char temp_dir[MAX_PATH];
     DWORD len = GetTempPathA(MAX_PATH, temp_dir);
     if (len == 0 || len >= MAX_PATH) return 1;

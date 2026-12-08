@@ -68,12 +68,15 @@ public sealed class RealtimeProtectionService : IRealtimeProtectionService
         _scanner = scanner;
     }
 
+    /// <summary>
+    /// Khởi tạo bộ giám sát thời gian thực: chỉ theo dõi thư mục DemoSamples (an toàn Sandbox) và chạy luồng xử lý hàng đợi bất đồng bộ.
+    /// </summary>
     public async Task InitializeAsync(CancellationToken ct = default)
     {
         CurrentState = await _db.LoadRealtimeStateAsync(ct);
 
-        // Demo Sandbox: the ONLY monitored location is the DemoSamples folder (recursive).
-        try { Directory.CreateDirectory(_sandboxRoot); } catch { /* reported as "not watching" below */ }
+        // Chế độ Demo Sandbox: chỉ theo dõi duy nhất thư mục DemoSamples (bao gồm thư mục con)
+        try { Directory.CreateDirectory(_sandboxRoot); } catch { /* báo chưa theo dõi ở dưới */ }
         MonitoredPaths = Directory.Exists(_sandboxRoot) ? [_sandboxRoot] : [];
 
         _workerCts = new CancellationTokenSource();
@@ -124,6 +127,9 @@ public sealed class RealtimeProtectionService : IRealtimeProtectionService
         return Task.CompletedTask;
     }
 
+    /// <summary>
+    /// Bật/tắt cảm biến FileSystemWatcher (bọc Win32 ReadDirectoryChangesW) bắt sự kiện tệp mới tạo, chỉnh sửa hoặc đổi tên.
+    /// </summary>
     private void ApplyWatchers()
     {
         foreach (var w in _watchers)
@@ -133,7 +139,7 @@ public sealed class RealtimeProtectionService : IRealtimeProtectionService
         }
         _watchers.Clear();
 
-        // The watcher feeds both the file scanner and the behaviour detector.
+        // Cảm biến vừa cấp sự kiện cho bộ quét tệp thời gian thực, vừa cấp cho bộ phát hiện hành vi ransomware
         if (!CurrentState.IsMasterEnabled || !(CurrentState.FileMonitorEnabled || CurrentState.BehaviorMonitorEnabled))
         {
             MonitorActivityLogged?.Invoke(this, $"[{DateTime.Now:HH:mm:ss}] Giám sát tệp tin thời gian thực đã tạm dừng.");
@@ -190,7 +196,9 @@ public sealed class RealtimeProtectionService : IRealtimeProtectionService
         }
     }
 
-    /// <summary>Records and publishes a ransomware-like behaviour alert (detection record + activity event + notification). No process is killed.</summary>
+    /// <summary>
+    /// Ghi nhận &amp; phát cảnh báo hành vi giống Ransomware (sửa/đổi tên hàng loạt tệp trong 10 giây); chỉ cảnh báo, không dừng tiến trình.
+    /// </summary>
     public async Task RaiseBehaviorAlertAsync(BehaviorAlert alert, CancellationToken ct = default)
     {
         var detection = new DetectionItem
@@ -246,6 +254,9 @@ public sealed class RealtimeProtectionService : IRealtimeProtectionService
         _eventQueue.Writer.TryWrite(path);
     }
 
+    /// <summary>
+    /// Luồng nền đọc hàng đợi tệp mới từ FileSystemWatcher -> kiểm tra ngoại lệ -> quét đa tầng -> tự động cách ly AES-256-GCM nếu phát hiện độc hại.
+    /// </summary>
     private async Task ProcessQueueAsync(CancellationToken ct)
     {
         await foreach (var path in _eventQueue.Reader.ReadAllAsync(ct))
@@ -254,7 +265,7 @@ public sealed class RealtimeProtectionService : IRealtimeProtectionService
 
             try
             {
-                await Task.Delay(180, ct); // Let writer flush file handle
+                await Task.Delay(180, ct); // Chờ tiến trình ghi hoàn tất đóng file handle trước khi đọc quét
                 if (!File.Exists(path)) continue;
 
                 var exclusions = await _db.GetExclusionsAsync(ct);

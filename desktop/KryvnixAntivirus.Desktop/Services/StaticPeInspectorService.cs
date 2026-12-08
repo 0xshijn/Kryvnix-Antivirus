@@ -17,14 +17,14 @@ public interface IStaticPeInspectorService
 }
 
 /// <summary>
-/// Transparent White-Box 7-Step Static PE Inspector matching Chapters 2 &amp; 3:
-/// 1. General Info (SHA-256, Authenticode, Fake Double Ext, Threat Intel)
-/// 2. PE Header (MZ/PE, Arch, Compile Timestamp, Entry Point Section)
-/// 3. Sections &amp; Shannon Entropy (W+X, RawSize=0, Packer names, per-section entropy)
-/// 4. Import &amp; Export Tables (Real PE Import/Export parsing + 6 sensitive API groups)
-/// 5. Suspicious Strings (ASCII/UTF-16 URLs, IPs, Registry Run, encoded PowerShell)
-/// 6. Dynamic YARA Rule Evaluator (supports uint16(0) == 0x5A4D, all/any of them, nocase)
-/// 7. 3-Level Risk Aggregation (Strong / Medium / Weak -> Safe / Suspicious / Dangerous)
+/// Bộ phân tích tĩnh tệp PE 7 bước minh bạch (White-Box) khớp Chương 2 &amp; Chương 3:
+/// 1. Thông tin chung (SHA-256, Chữ ký số Authenticode, Đuôi giả kép, Threat Intel)
+/// 2. PE Header (Chữ ký MZ/PE, Kiến trúc x86/x64, Ngày biên dịch, Entry Point, Polyglot ẩn sau ảnh/PDF)
+/// 3. Bảng Section &amp; Entropy Shannon (Quyền W+X, RawSize=0, Packer UPX, Entropy từng section)
+/// 4. Bảng Import &amp; Export (Đọc thật qua ánh xạ RVA -> FileOffset + 6 nhóm Windows API nhạy cảm)
+/// 5. Trích xuất Strings đáng ngờ (URL/IP, khóa Registry Run, lệnh PowerShell mã hóa)
+/// 6. Bộ chạy Luật YARA động (hỗ trợ uint16(0) == 0x5A4D, all/any of them, nocase &amp; vị trí offset)
+/// 7. Tổng hợp rủi ro 3 mức (Mạnh / Trung bình / Yếu -> An toàn / Đáng ngờ / Nguy hiểm)
 /// </summary>
 public sealed partial class StaticPeInspectorService : IStaticPeInspectorService
 {
@@ -33,6 +33,7 @@ public sealed partial class StaticPeInspectorService : IStaticPeInspectorService
     private readonly IPeMlClassifierService _mlClassifier;
     private readonly IThreatIntelligenceService? _threatIntel;
 
+    // Danh sách tên section hợp lệ chuẩn của MSVC / Windows / MinGW / .NET (tránh báo nhầm tệp hệ thống)
     private static readonly string[] StandardSectionNames =
     [
         ".text", ".rdata", ".data", ".rsrc", ".reloc", ".pdata", ".xdata", ".idata", ".edata",
@@ -42,9 +43,11 @@ public sealed partial class StaticPeInspectorService : IStaticPeInspectorService
         ".cormeta", ".minatl", ".orpc", ".voltbl", "CODE", "DATA", "BSS"
     ];
 
+    // Các phần mở rộng văn bản / ảnh / tài liệu hay bị kẻ tấn công dùng để ngụy trang đuôi kép (.pdf.exe, .jpg.exe...)
     private static readonly string[] DisguisedNonPeExtensions =
         [".jpg", ".jpeg", ".png", ".gif", ".bmp", ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".txt", ".mp3", ".mp4"];
 
+    // 6 nhóm Windows API nhạy cảm dùng ở Bước 4 để nhận diện hành vi tiềm ẩn mà không cần chạy tệp
     private static readonly (string GroupName, string Description, ThreatSeverity Severity, string[] Apis)[] SensitiveApiGroupsSpec =
     [
         ("Chèn mã vào tiến trình khác (Process Injection)",
@@ -102,6 +105,9 @@ public sealed partial class StaticPeInspectorService : IStaticPeInspectorService
         _threatIntel = threatIntel;
     }
 
+    /// <summary>
+    /// Danh sách 5 luật YARA cài sẵn cho Bước 6 (gồm luật Slide 8 Nghi_Ngo_Chen_Ma và Mục 5.2 Demo_Malware_Signature).
+    /// </summary>
     public IReadOnlyList<YaraRuleDefinition> GetDefaultYaraRules() =>
     [
         new YaraRuleDefinition
@@ -180,6 +186,9 @@ public sealed partial class StaticPeInspectorService : IStaticPeInspectorService
         }
     ];
 
+    /// <summary>
+    /// Đọc tệp từ đĩa ở chế độ chỉ đọc (read-only, tuyệt đối không chạy tệp) rồi thực hiện đủ 7 bước phân tích tĩnh.
+    /// </summary>
     public async Task<PeAnalysisReport> InspectFileAsync(
         string filePath,
         IEnumerable<YaraRuleDefinition>? yaraRules = null,
@@ -192,7 +201,7 @@ public sealed partial class StaticPeInspectorService : IStaticPeInspectorService
         }
 
         var fi = new FileInfo(filePath);
-        // Read full file up to 32 MB for accurate per-section entropy, import table, strings & YARA
+        // Đọc tối đa 32 MB đầu tệp để phân tích chính xác Entropy từng section, bảng Import, Strings và YARA
         var maxRead = (int)Math.Min(fi.Length, 32L * 1024 * 1024);
         var bytes = new byte[maxRead];
         await using (var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 65536, useAsync: true))
@@ -207,7 +216,7 @@ public sealed partial class StaticPeInspectorService : IStaticPeInspectorService
             if (offset < maxRead) Array.Resize(ref bytes, offset);
         }
 
-        // Compute true SHA-256 across the ENTIRE file even if > 32 MB
+        // Tính mã băm SHA-256 trên TOÀN BỘ tệp (kể cả tệp > 32 MB) để đối chiếu chính xác với CSDL & VirusTotal
         string fullSha256;
         if (fi.Length == bytes.Length)
         {
@@ -233,7 +242,7 @@ public sealed partial class StaticPeInspectorService : IStaticPeInspectorService
         report.General.FileSizeBytes = fi.Length;
         report.General.Sha256 = fullSha256;
 
-        // Re-check local DB with full-file SHA-256
+        // Đối chiếu lại SHA-256 toàn tệp với CSDL chữ ký cục bộ và Threat Intelligence trực tuyến (nếu người dùng yêu cầu)
         var sig = await _db.FindSignatureBySha256Async(fullSha256, ct);
         if (sig is not null)
         {
@@ -253,6 +262,9 @@ public sealed partial class StaticPeInspectorService : IStaticPeInspectorService
         return report;
     }
 
+    /// <summary>
+    /// Điều phối toàn bộ quy trình phân tích tĩnh 7 bước trên mảng byte của tệp (dùng cho cả tệp trên đĩa lẫn kiểm thử RAM).
+    /// </summary>
     public async Task<PeAnalysisReport> InspectBytesAsync(
         string fileName,
         string filePath,
@@ -266,7 +278,7 @@ public sealed partial class StaticPeInspectorService : IStaticPeInspectorService
         var report = new PeAnalysisReport { AnalyzedAt = DateTime.Now };
         var sha256 = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
 
-        // ==================== STEP 1: GENERAL INFO ====================
+        // ==================== BƯỚC 1: THÔNG TIN CHUNG, HASH & ĐUÔI GIẢ ====================
         report.General.FileName = fileName;
         report.General.FilePath = filePath;
         report.General.FileSizeBytes = bytes.Length;
@@ -285,9 +297,10 @@ public sealed partial class StaticPeInspectorService : IStaticPeInspectorService
             report.General.ThreatIntelSummary = $"Khớp SHA-256 trong CSDL mã độc: {localSig.ThreatName} ({localSig.Category})";
         }
 
-        // ==================== STEP 2 & 3: PE HEADER & SECTIONS ====================
+        // ==================== BƯỚC 2 & 3: PE HEADER, POLYGLOT OVERLAY & BẢNG SECTION ====================
         report.OverallEntropy = CalculateShannonEntropy(bytes);
         byte[] peBytes = bytes;
+        // Kiểm tra xem tệp ảnh (JPEG/PNG) hay PDF có đang giấu tệp PE (MZ/PE\0\0) phía sau đuôi hay không
         if (TryFindEmbeddedPeOffset(bytes, out int embeddedOffset, out string hostFormat) && embeddedOffset > 0)
         {
             peBytes = bytes.AsSpan(embeddedOffset).ToArray();
@@ -304,33 +317,37 @@ public sealed partial class StaticPeInspectorService : IStaticPeInspectorService
             report.Header.FileKind = $"{report.Header.FileKind} — Ẩn trong {report.Header.EmbeddedHostFormat} @ {report.Header.EmbeddedPeOffsetHex}";
         }
 
-        // ==================== STEP 4: IMPORT & EXPORT TABLES ====================
+        // ==================== BƯỚC 4: BẢNG IMPORT & EXPORT API ====================
         ParseImportsAndExports(peBytes, sectionRawLayout, report);
 
-        // ==================== STEP 5: SUSPICIOUS STRINGS ====================
+        // ==================== BƯỚC 5: TRÍCH XUẤT CHUỖI KÝ TỰ ĐÁNG NGỜ (STRINGS) ====================
         ExtractSuspiciousStrings(bytes, report);
 
-        // ==================== STEP 6: DYNAMIC YARA EVALUATION ====================
+        // ==================== BƯỚC 6: QUÉT LUẬT YARA ĐỘNG ====================
         var activeRules = (yaraRules ?? GetDefaultYaraRules()).Where(r => r.IsEnabled).ToList();
         report.YaraMatches = EvaluateYaraRules(report.Header.IsEmbeddedPolyglotPe ? peBytes : bytes, activeRules);
 
-        // Supporting offline AI PE classifier probability
+        // Điểm xác suất tham khảo từ mô hình phân loại PE ngoại tuyến (Offline AI)
         if (report.Header.IsValidPe)
         {
             var ai = _mlClassifier.ClassifyPe(peBytes, report.General.IsSigned);
             report.AiMalwareProbabilityPercent = ai.ConfidencePercent;
         }
 
-        // ==================== STEP 7: RISK AGGREGATION ====================
+        // ==================== BƯỚC 7: TỔNG HỢP DẤU HIỆU & KẾT LUẬN 3 MỨC ====================
         RecomputeRiskVerdict(report);
         return report;
     }
 
+    /// <summary>
+    /// Bước 7: Gom toàn bộ dấu hiệu từ Bước 1–6 theo 3 mức (Mạnh / Trung bình / Yếu),
+    /// đưa ra kết luận cuối (AN TOÀN · ĐÁNG NGỜ · NGUY HIỂM) và quy đổi điểm 0–100 cho thanh đo 3 màu.
+    /// </summary>
     public void RecomputeRiskVerdict(PeAnalysisReport report)
     {
         var indicators = new List<RiskIndicator>();
 
-        // Step 1 indicators
+        // Dấu hiệu từ Bước 1: Hash mã độc, đuôi giả kép, thiếu chữ ký số Authenticode
         if (report.General.IsKnownMaliciousHash)
         {
             indicators.Add(new RiskIndicator
@@ -364,7 +381,7 @@ public sealed partial class StaticPeInspectorService : IStaticPeInspectorService
             });
         }
 
-        // Step 2 indicators
+        // Dấu hiệu từ Bước 2: Polyglot PE ẩn sau ảnh/PDF, đổi đuôi giả, ngày biên dịch lạ, Entry Point lệch .text
         if (report.Header.IsEmbeddedPolyglotPe)
         {
             indicators.Add(new RiskIndicator
@@ -408,7 +425,7 @@ public sealed partial class StaticPeInspectorService : IStaticPeInspectorService
             });
         }
 
-        // Step 3 indicators
+        // Dấu hiệu từ Bước 3: Entropy cao (>7.2), quyền vừa Ghi vừa Chạy (W+X), RawSize=0, tên Packer UPX
         var highEntropySections = report.Sections.Where(s => s.Entropy >= 7.2).ToList();
         if (highEntropySections.Count > 0)
         {
@@ -457,7 +474,7 @@ public sealed partial class StaticPeInspectorService : IStaticPeInspectorService
             });
         }
 
-        // Step 4 indicators
+        // Dấu hiệu từ Bước 4: Đủ bộ ba API chèn mã (Mạnh), nhóm API nhạy cảm, bảng Import tối giản (packing)
         foreach (var grp in report.SensitiveApiGroups)
         {
             if (grp.IsStrongIndicator)
@@ -493,7 +510,7 @@ public sealed partial class StaticPeInspectorService : IStaticPeInspectorService
             });
         }
 
-        // Step 5 indicators
+        // Dấu hiệu từ Bước 5: Lệnh PowerShell / khóa Registry tự khởi động / URL-IP nhúng trong tệp
         var cmdOrRegStrings = report.SuspiciousStrings.Where(s => s.Category is "Suspicious Command" or "Registry Run" or "Ransomware / Marker").ToList();
         if (cmdOrRegStrings.Count > 0)
         {
@@ -518,7 +535,7 @@ public sealed partial class StaticPeInspectorService : IStaticPeInspectorService
             });
         }
 
-        // Step 6 indicators
+        // Dấu hiệu từ Bước 6: Khớp luật YARA (được tính là dấu hiệu Mạnh)
         foreach (var ym in report.YaraMatches)
         {
             indicators.Add(new RiskIndicator
@@ -547,10 +564,10 @@ public sealed partial class StaticPeInspectorService : IStaticPeInspectorService
             r.Strength == RiskStrength.Medium &&
             (r.StepNumber == 5 || (r.StepNumber == 4 && !r.Title.Contains("tối giản", StringComparison.OrdinalIgnoreCase))));
 
-        // Exact Chapter 3.4 Verdict Rules:
-        // - >= 1 Strong OR Medium across >= 4 distinct steps WITH behavioral API/string evidence -> Dangerous (Red)
-        // - >= 1 Medium (e.g. UPX packing / fake double ext without malicious APIs/YARA) -> Suspicious (Yellow)
-        // - Only Weak or none (or validly signed binary with no Strong signs) -> Safe (Green)
+        // Quy tắc kết luận 3 mức theo Chương 3.4:
+        // - >= 1 dấu hiệu MẠNH hoặc >= 4 bước có dấu hiệu Trung bình kèm hành vi API/chuỗi -> NGUY HIỂM (Đỏ)
+        // - >= 1 dấu hiệu TRUNG BÌNH (chưa có Mạnh, ví dụ chỉ nén UPX / đuôi giả) -> ĐÁNG NGỜ (Vàng)
+        // - Không có dấu hiệu hoặc chỉ có dấu hiệu Yếu (hoặc tệp đã ký số hợp lệ) -> AN TOÀN (Xanh)
         if (strong >= 1)
         {
             report.FinalVerdict = RiskVerdict.Dangerous;
@@ -568,7 +585,7 @@ public sealed partial class StaticPeInspectorService : IStaticPeInspectorService
             report.FinalVerdict = RiskVerdict.Safe;
         }
 
-        // Calibrated 0-100 risk score for the 3-color Green-Yellow-Red risk bar
+        // Quy đổi thang điểm 0–100 cho thanh đo 3 màu Xanh (0-28) · Vàng (40-66) · Đỏ (74-100); tệp sạch chuẩn = 0 điểm
         int score = strong * 45 + medium * 16 + weak * 5;
         if (report.General.IsSigned && strong == 0)
         {
@@ -590,12 +607,15 @@ public sealed partial class StaticPeInspectorService : IStaticPeInspectorService
         report.RiskScore = Math.Min(100, score);
     }
 
+    /// <summary>
+    /// Bước 6: Thực thi bộ luật YARA động trên dữ liệu nhị phân của tệp (hỗ trợ uint16(0)==0x5A4D, all/any of them, nocase).
+    /// </summary>
     public List<YaraMatchResult> EvaluateYaraRules(ReadOnlySpan<byte> data, IEnumerable<YaraRuleDefinition> rules)
     {
         var matches = new List<YaraMatchResult>();
         if (data.IsEmpty) return matches;
 
-        // Build searchable ASCII text (capped to first 8 MB for responsiveness)
+        // Chuyển tối đa 8 MB đầu sang chuỗi ASCII để dò chuỗi và trả về vị trí offset khớp chính xác
         int scanLen = Math.Min(data.Length, 8 * 1024 * 1024);
         var ascii = Encoding.ASCII.GetString(data[..scanLen]);
         bool isMz = data.Length >= 2 && data[0] == (byte)'M' && data[1] == (byte)'Z';
@@ -660,26 +680,29 @@ public sealed partial class StaticPeInspectorService : IStaticPeInspectorService
 
     private sealed record SectionRawSpan(string Name, uint VirtualAddress, uint VirtualSize, uint RawPtr, uint RawSize);
 
+    /// <summary>
+    /// Phát hiện kỹ thuật Polyglot / Overlay: tệp mở xem như ảnh JPEG/PNG hoặc PDF thật nhưng giấu tệp PE (MZ + PE\0\0) phía sau.
+    /// </summary>
     private static bool TryFindEmbeddedPeOffset(byte[] data, out int peStartOffset, out string hostFormat)
     {
         peStartOffset = 0;
         hostFormat = string.Empty;
         if (data.Length < 128) return false;
 
-        // Already starts with MZ at offset 0 -> standard or renamed PE
+        // Nếu đã bắt đầu bằng MZ ngay tại byte 0 thì là tệp PE bình thường hoặc tệp PE đổi đuôi trực tiếp
         if (data[0] == (byte)'M' && data[1] == (byte)'Z')
         {
             return false;
         }
 
-        // Identify host image/document magic header
+        // Nhận diện định dạng vỏ bọc bên ngoài dựa vào Magic Bytes đầu tệp (JPEG / PNG / PDF / GIF)
         if (data[0] == 0xFF && data[1] == 0xD8 && data[2] == 0xFF) hostFormat = "Ảnh JPEG (FF D8 FF)";
         else if (data[0] == 0x89 && data[1] == 0x50 && data[2] == 0x4E && data[3] == 0x47) hostFormat = "Ảnh PNG (89 50 4E 47)";
         else if (data[0] == (byte)'%' && data[1] == (byte)'P' && data[2] == (byte)'D' && data[3] == (byte)'F' && data[4] == (byte)'-') hostFormat = "Tài liệu PDF (%PDF-)";
         else if (data[0] == (byte)'G' && data[1] == (byte)'I' && data[2] == (byte)'F' && data[3] == (byte)'8') hostFormat = "Ảnh GIF";
         else return false;
 
-        // Scan for a genuinely valid embedded PE header (MZ + sane e_lfanew + PE\0\0 + valid Machine)
+        // Quét phần thân & phần nối đuôi để tìm tệp PE ẩn hợp lệ (phải đủ MZ + e_lfanew hợp lý + PE\0\0 + mã CPU chuẩn)
         int limit = Math.Min(data.Length - 64, 16 * 1024 * 1024);
         for (int i = 16; i < limit; i++)
         {
@@ -705,6 +728,9 @@ public sealed partial class StaticPeInspectorService : IStaticPeInspectorService
         return false;
     }
 
+    /// <summary>
+    /// Bước 2 &amp; 3: Đọc cấu trúc DOS Header (MZ), COFF Header, Optional Header và toàn bộ bảng Section (tính Entropy từng ngăn).
+    /// </summary>
     private List<SectionRawSpan> ParsePeHeaderAndSections(byte[] data, string fileName, PeAnalysisReport report)
     {
         var rawSpans = new List<SectionRawSpan>();
@@ -733,7 +759,7 @@ public sealed partial class StaticPeInspectorService : IStaticPeInspectorService
             hdr.IsDisguisedNonPeExtension = true;
         }
 
-        // COFF Header (20 bytes after PE\0\0)
+        // Đọc COFF Header (20 byte ngay sau chữ ký PE\0\0): kiến trúc CPU, số section, thời điểm biên dịch, loại EXE/DLL
         ushort machine = BitConverter.ToUInt16(data, peOffset + 4);
         ushort numSections = BitConverter.ToUInt16(data, peOffset + 6);
         uint timestamp = BitConverter.ToUInt32(data, peOffset + 8);
@@ -755,7 +781,7 @@ public sealed partial class StaticPeInspectorService : IStaticPeInspectorService
             hdr.CompileTimestampDisplay = $"{compiled:yyyy-MM-dd HH:mm} UTC";
         }
 
-        // Optional Header
+        // Đọc Optional Header: phân biệt PE32 (32-bit) / PE32+ (64-bit), địa chỉ Entry Point và ImageBase
         int optOffset = peOffset + 24;
         uint entryPointRva = 0;
         if (optHeaderSize >= 24 && optOffset + 24 <= data.Length)
@@ -776,7 +802,7 @@ public sealed partial class StaticPeInspectorService : IStaticPeInspectorService
             }
         }
 
-        // Section Table
+        // Đọc bảng Section (mỗi section dài 40 byte): kiểm tra quyền R/W/X, RawSize=0, tên Packer UPX và tính Entropy riêng từng ngăn
         int secTableOffset = optOffset + optHeaderSize;
         double maxEntropy = 0.0;
         string epSection = "Ngoài mọi section";
@@ -854,6 +880,9 @@ public sealed partial class StaticPeInspectorService : IStaticPeInspectorService
         return rawSpans;
     }
 
+    /// <summary>
+    /// Bước 4: Đọc bảng Export &amp; Import của tệp PE bằng ánh xạ RVA -> FileOffset và phân loại 6 nhóm API nhạy cảm.
+    /// </summary>
     private void ParseImportsAndExports(byte[] data, List<SectionRawSpan> sections, PeAnalysisReport report)
     {
         var discoveredApis = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -867,7 +896,7 @@ public sealed partial class StaticPeInspectorService : IStaticPeInspectorService
             bool is64 = optMagic == 0x20B;
             int dataDirOffset = optOffset + (is64 ? 112 : 96);
 
-            // 1. Export Directory (DataDirectory[0])
+            // 1. Đọc bảng Export Directory (DataDirectory[0]) — danh sách hàm mà DLL xuất ra
             if (dataDirOffset + 16 <= data.Length)
             {
                 uint exportRva = BitConverter.ToUInt32(data, dataDirOffset);
@@ -891,7 +920,7 @@ public sealed partial class StaticPeInspectorService : IStaticPeInspectorService
                     }
                 }
 
-                // 2. Import Directory (DataDirectory[1])
+                // 2. Đọc bảng Import Directory (DataDirectory[1]) — danh sách DLL & hàm Windows API mà tệp gọi tới
                 uint importRva = BitConverter.ToUInt32(data, dataDirOffset + 8);
                 if (importRva > 0 && TryRvaToOffset(importRva, sections, out int impOff))
                 {
@@ -923,7 +952,7 @@ public sealed partial class StaticPeInspectorService : IStaticPeInspectorService
                                 ulong entryVal = is64 ? BitConverter.ToUInt64(data, entryOff) : BitConverter.ToUInt32(data, entryOff);
                                 if (entryVal == 0) break;
 
-                                // Skip ordinal imports (MSB set)
+                                // Bỏ qua hàm import theo số thứ tự Ordinal (bit cao nhất = 1)
                                 bool isOrdinal = is64 ? (entryVal & 0x8000000000000000UL) != 0 : (entryVal & 0x80000000UL) != 0;
                                 if (isOrdinal) continue;
 
@@ -943,7 +972,7 @@ public sealed partial class StaticPeInspectorService : IStaticPeInspectorService
         report.ImportedDlls = discoveredDlls.OrderBy(d => d).ToList();
         report.TotalImportedFunctions = discoveredApis.Count;
 
-        // Also scan raw ASCII text so packed / synthetic PE samples exposing API strings are still highlighted clearly
+        // Quét thêm chuỗi ASCII dự phòng để vẫn phát hiện được tên API nhạy cảm ở các mẫu nén / mẫu tổng hợp
         var asciiText = Encoding.ASCII.GetString(data, 0, Math.Min(data.Length, 2 * 1024 * 1024));
         var combinedSensitivePool = new HashSet<string>(discoveredApis, StringComparer.OrdinalIgnoreCase);
         foreach (var spec in SensitiveApiGroupsSpec)
@@ -960,7 +989,7 @@ public sealed partial class StaticPeInspectorService : IStaticPeInspectorService
         foreach (var (groupName, desc, sev, apis) in SensitiveApiGroupsSpec)
         {
             var matched = apis.Where(a => combinedSensitivePool.Contains(a)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-            // Avoid redundant base name when A/W variant is already present (e.g. RegSetValueEx + RegSetValueExW)
+            // Tránh hiển thị trùng tên gốc khi đã có biến thể A/W (ví dụ đã có RegSetValueExW thì bỏ RegSetValueEx)
             matched = matched.Where(a => !matched.Any(other =>
                 !other.Equals(a, StringComparison.OrdinalIgnoreCase) &&
                 (other.Equals(a + "A", StringComparison.OrdinalIgnoreCase) || other.Equals(a + "W", StringComparison.OrdinalIgnoreCase)))).ToList();
@@ -981,7 +1010,7 @@ public sealed partial class StaticPeInspectorService : IStaticPeInspectorService
             });
         }
 
-        // Check for minimal dynamic-loading-only import table (common sign of UPX / packed PE)
+        // Kiểm tra bảng Import tối giản (<= 12 hàm, chỉ nạp động LoadLibrary + GetProcAddress — dấu hiệu điển hình của Packer UPX)
         if (report.Header.IsValidPe && report.TotalImportedFunctions > 0 && report.TotalImportedFunctions <= 12)
         {
             bool hasLoadLib = discoveredApis.Any(a => a.StartsWith("LoadLibrary", StringComparison.OrdinalIgnoreCase));
@@ -993,6 +1022,9 @@ public sealed partial class StaticPeInspectorService : IStaticPeInspectorService
         }
     }
 
+    /// <summary>
+    /// Bước 5: Trích xuất chuỗi ký tự đáng ngờ (lệnh PowerShell mã hóa, khóa Registry tự khởi động, URL/IP lạ) kèm offset.
+    /// </summary>
     private static void ExtractSuspiciousStrings(byte[] data, PeAnalysisReport report)
     {
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -1001,7 +1033,7 @@ public sealed partial class StaticPeInspectorService : IStaticPeInspectorService
         int scanLen = Math.Min(data.Length, 2 * 1024 * 1024);
         var ascii = Encoding.ASCII.GetString(data, 0, scanLen);
 
-        // 1. Suspicious Commands / Registry Run / Ransomware & Demo Markers
+        // 1. Lọc các mẫu lệnh hệ thống đáng ngờ, khóa Registry Run và chuỗi chữ ký Ransomware / kiểm thử
         var patterns = new (string Category, string Marker)[]
         {
             ("Suspicious Command", "powershell -enc"),
@@ -1036,7 +1068,7 @@ public sealed partial class StaticPeInspectorService : IStaticPeInspectorService
             }
         }
 
-        // 2. URLs (ignore common Microsoft/W3C schema XML URLs found in every legitimate Windows manifest)
+        // 2. Trích xuất URL (bỏ qua các URL chuẩn của Microsoft/W3C thường nằm trong XML Manifest của phần mềm sạch)
         foreach (Match m in UrlRegex().Matches(ascii))
         {
             if (items.Count >= 35) break;
@@ -1060,7 +1092,7 @@ public sealed partial class StaticPeInspectorService : IStaticPeInspectorService
             }
         }
 
-        // 3. Public-looking IPv4 strings (skip version numbers like 5.1.0.0 / 6.0.0.0 / 10.0.x.x / loopback)
+        // 3. Trích xuất địa chỉ IPv4 (loại bỏ số phiên bản phần mềm như 5.1.0.0, 6.0.0.0, 10.0.x.x và địa chỉ loopback)
         foreach (Match m in Ipv4Regex().Matches(ascii))
         {
             if (items.Count >= 40) break;
@@ -1086,6 +1118,9 @@ public sealed partial class StaticPeInspectorService : IStaticPeInspectorService
         report.SuspiciousStrings = items;
     }
 
+    /// <summary>
+    /// Bước 1: Kiểm tra kỹ thuật giả mạo đuôi tệp kép (ví dụ HoaDon.pdf.exe, AnhDemo.jpg.exe).
+    /// </summary>
     private static void CheckDoubleExtension(string fileName, PeGeneralInfo info)
     {
         var lower = fileName.ToLowerInvariant();
@@ -1103,6 +1138,9 @@ public sealed partial class StaticPeInspectorService : IStaticPeInspectorService
         }
     }
 
+    /// <summary>
+    /// Quy đổi địa chỉ ảo tương đối (RVA) sang vị trí byte thật trên đĩa (File Offset) dựa vào bảng Section.
+    /// </summary>
     private static bool TryRvaToOffset(uint rva, List<SectionRawSpan> sections, out int fileOffset)
     {
         foreach (var s in sections)
@@ -1139,6 +1177,10 @@ public sealed partial class StaticPeInspectorService : IStaticPeInspectorService
         return text[start..end].Trim();
     }
 
+    /// <summary>
+    /// Bước 3: Tính chỉ số Shannon Entropy (thang 0 – 8 bit/byte) theo công thức H = -Σ p(i) * log2(p(i)).
+    /// Giá trị > 7.2 thường cho thấy dữ liệu đã bị nén (UPX) hoặc mã hóa.
+    /// </summary>
     private static double CalculateShannonEntropy(ReadOnlySpan<byte> data)
     {
         if (data.IsEmpty) return 0.0;
