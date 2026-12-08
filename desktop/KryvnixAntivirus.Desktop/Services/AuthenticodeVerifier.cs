@@ -99,6 +99,10 @@ public sealed partial class AuthenticodeVerifier : IAuthenticodeVerifier
     [DllImport("wintrust.dll", ExactSpelling = true, SetLastError = true, CharSet = CharSet.Unicode)]
     private static extern bool CryptCATCatalogInfoFromContext(IntPtr hCatInfo, ref CatalogInfo psCatInfo, uint dwFlags);
 
+    /// <summary>
+    /// Xác thực chữ ký số Windows Authenticode của tệp: kiểm tra chữ ký nhúng (WinVerifyTrust) trước,
+    /// nếu không có thì đối chiếu thêm Windows Security Catalog (CryptCATAdmin) cho các tệp hệ thống như notepad.exe, cmd.exe.
+    /// </summary>
     public AuthenticodeResult VerifyFile(string filePath)
     {
         if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
@@ -106,14 +110,14 @@ public sealed partial class AuthenticodeVerifier : IAuthenticodeVerifier
             return new AuthenticodeResult(false, string.Empty, "NotFound");
         }
 
-        // 1. Check embedded PE Authenticode signature first
+        // 1. Kiểm tra chữ ký Authenticode nhúng trực tiếp trong tệp PE
         var embedded = VerifyEmbeddedSignature(filePath);
         if (embedded.IsValidSignature)
         {
             return embedded;
         }
 
-        // 2. If TRUST_E_NOSIGNATURE, check Windows Security Catalog (CatRoot) for OS binaries
+        // 2. Nếu báo chưa có chữ ký nhúng (TRUST_E_NOSIGNATURE), tra tiếp trong Windows Security Catalog (CatRoot)
         if (embedded.Status == $"Untrusted(0x{TrustENoSignature:X8})")
         {
             var catResult = VerifyCatalogSignature(filePath);

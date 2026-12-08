@@ -395,7 +395,7 @@ public partial class PeAnalyzerViewModel : ObservableObject
         OnPropertyChanged(nameof(ImportedDllsSummary));
         OnPropertyChanged(nameof(ExportedFunctionsSummary));
 
-        // Build LiveCharts2 per-section Shannon Entropy bar chart (0–8) with individual Green/Amber/Red bar colors
+        // Vẽ biểu đồ cột Shannon Entropy (thang 0–8) bằng LiveCharts2, tô màu riêng từng cột: Xanh (<6.5), Vàng (6.5–7.2), Đỏ (>=7.2)
         if (result.Sections.Count > 0)
         {
             var labels = result.Sections.Select(s => s.Name).ToArray();

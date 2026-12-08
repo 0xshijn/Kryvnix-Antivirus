@@ -9,8 +9,9 @@ public interface IPeMlClassifierService
 }
 
 /// <summary>
-/// Offline lightweight Logistic/Perceptron PE Malware Classifier using 8 static PE structural features.
-/// Runs 100% locally without cloud dependencies in &lt;2ms per binary.
+/// Mô hình phân loại tệp PE ngoại tuyến (Logistic Regression) sử dụng 8 đặc trưng cấu trúc PE tĩnh
+/// (Entropy toàn tệp, Entropy section cao nhất, tỷ lệ section RWX, Packer, mật độ API nguy hiểm, bất thường kích thước, số section, chữ ký số).
+/// Chạy 100% cục bộ không cần mạng với tốc độ &lt; 2ms/tệp.
 /// </summary>
 public sealed class PeMlClassifierService : IPeMlClassifierService
 {
@@ -88,7 +89,7 @@ public sealed class PeMlClassifierService : IPeMlClassifierService
             if (ascii.Contains(api, StringComparison.Ordinal)) apiHits++;
         }
 
-        // Normalized feature vector x[0..7]
+        // Chuẩn hóa vector 8 đặc trưng PE về khoảng [0..1]
         double fEntropy = Math.Clamp((overallEntropy - 5.5) / 2.5, 0.0, 1.0);
         double fMaxSecEntropy = Math.Clamp((maxSecEntropy - 6.0) / 2.0, 0.0, 1.0);
         double fRwxRatio = inspectedSections > 0 ? Math.Clamp((double)rwxCount / inspectedSections, 0.0, 1.0) : 0.0;
@@ -98,7 +99,7 @@ public sealed class PeMlClassifierService : IPeMlClassifierService
         double fSectionAnomaly = (numSections == 0 || numSections > 10) ? 1.0 : 0.0;
         double fSigned = isDigitallySigned ? 1.0 : 0.0;
 
-        // Pre-calibrated logistic regression weights (bias + weighted features)
+        // Tính tổng trọng số tuyến tính (logit) rồi đưa qua hàm Sigmoid -> xác suất độc hại (0..100%)
         double logit = -3.15
             + 1.35 * fEntropy
             + 1.50 * fMaxSecEntropy

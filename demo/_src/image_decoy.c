@@ -3,9 +3,11 @@
 #include <shellapi.h>
 #include <stdio.h>
 
-/* Harmless Academic Decoy PE: displays the embedded demo image so users see
-   how real-world .jpg.exe decoys open a genuine photo to avoid suspicion. */
+/* Mẫu thử học thuật 100% VÔ HẠI (kỹ thuật Decoy .jpg.exe):
+   Khi người dùng bấm đúp, chương trình chỉ trích xuất ảnh gốc đã nhúng sẵn trong tài nguyên RCDATA (ID 101)
+   ra thư mục %TEMP% rồi mở xem bình thường bằng ứng dụng ảnh mặc định — không thực hiện hành vi gây hại nào. */
 static int open_embedded_resource(const char *out_filename) {
+    // 1. Tìm và nạp ảnh nhúng sẵn trong section tài nguyên (.rsrc / RCDATA)
     HRSRC res = FindResourceA(NULL, MAKEINTRESOURCEA(101), RT_RCDATA);
     if (!res) return 1;
     HGLOBAL loaded = LoadResource(NULL, res);
@@ -14,6 +16,7 @@ static int open_embedded_resource(const char *out_filename) {
     const void *data = LockResource(loaded);
     if (!data || size == 0) return 1;
 
+    // 2. Ghi tệp ảnh tạm vào thư mục %TEMP%
     char temp_dir[MAX_PATH];
     DWORD len = GetTempPathA(MAX_PATH, temp_dir);
     if (len == 0 || len >= MAX_PATH) return 1;
@@ -27,6 +30,7 @@ static int open_embedded_resource(const char *out_filename) {
     WriteFile(hf, data, size, &written, NULL);
     CloseHandle(hf);
 
+    // 3. Mở ảnh bằng trình xem ảnh mặc định của Windows để minh họa cách ngụy trang
     ShellExecuteA(NULL, "open", out_path, NULL, NULL, SW_SHOWNORMAL);
     return 0;
 }
