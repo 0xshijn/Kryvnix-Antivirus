@@ -958,6 +958,15 @@ public sealed class LocalDatabaseService : ILocalDatabaseService
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
+    /// <summary>Escapes SQLite LIKE wildcards (%, _, \) so user search input is treated strictly as literal text.</summary>
+    public static string EscapeLikePattern(string input)
+    {
+        return input
+            .Replace("\\", "\\\\")
+            .Replace("%", "\\%")
+            .Replace("_", "\\_");
+    }
+
     public async Task<List<ActivityEvent>> GetActivityEventsAsync(
         int limit = 100,
         ActivityEventType? typeFilter = null,
@@ -965,38 +974,28 @@ public sealed class LocalDatabaseService : ILocalDatabaseService
         string? searchText = null,
         CancellationToken ct = default)
     {
+        limit = Math.Clamp(limit, 1, 1000);
         await InitializeAsync(ct);
         await using var conn = await OpenConnectionAsync(ct);
         await using var cmd = conn.CreateCommand();
 
-        var clauses = new List<string>();
         var start = GetRangeStart(range);
-        if (start is not null)
-        {
-            clauses.Add("created_at >= $start");
-            cmd.Parameters.AddWithValue("$start", start.Value.ToString("O"));
-        }
+        var hasSearch = !string.IsNullOrWhiteSpace(searchText);
+        var escapedSearch = hasSearch ? $"%{EscapeLikePattern(searchText!.Trim().ToLowerInvariant())}%" : null;
 
-        if (typeFilter is not null)
-        {
-            clauses.Add("event_type = $type");
-            cmd.Parameters.AddWithValue("$type", typeFilter.Value.ToString());
-        }
-
-        if (!string.IsNullOrWhiteSpace(searchText))
-        {
-            clauses.Add("(LOWER(title) LIKE $q OR LOWER(description) LIKE $q)");
-            cmd.Parameters.AddWithValue("$q", $"%{searchText.Trim().ToLowerInvariant()}%");
-        }
-
-        var where = clauses.Count > 0 ? "WHERE " + string.Join(" AND ", clauses) : string.Empty;
-        cmd.CommandText = $"""
+        // Fully static parameterized SQL (zero dynamic SQL string interpolation + LIKE wildcard escaping)
+        cmd.CommandText = """
             SELECT id, event_type, title, description, severity, is_read, created_at
             FROM activity_events
-            {where}
+            WHERE ($start IS NULL OR created_at >= $start)
+              AND ($type IS NULL OR event_type = $type)
+              AND ($q IS NULL OR LOWER(title) LIKE $q ESCAPE '\' OR LOWER(description) LIKE $q ESCAPE '\')
             ORDER BY created_at DESC
             LIMIT $limit;
             """;
+        cmd.Parameters.AddWithValue("$start", (object?)start?.ToString("O") ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$type", (object?)typeFilter?.ToString() ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$q", (object?)escapedSearch ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$limit", limit);
 
         var items = new List<ActivityEvent>();
@@ -1029,6 +1028,7 @@ public sealed class LocalDatabaseService : ILocalDatabaseService
         int limit = 300,
         CancellationToken ct = default)
     {
+        limit = Math.Clamp(limit, 1, 1000);
         await InitializeAsync(ct);
         await using var ctx = CreateEfContext();
 

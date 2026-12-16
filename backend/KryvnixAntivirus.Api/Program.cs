@@ -94,10 +94,14 @@ app.MapGet("/api/v1/health", () => Results.Ok(new
 // ==================== AUTH & RBAC ====================
 app.MapPost("/api/v1/auth/register", async (RegisterRequest req, CentralSecurityService db) =>
 {
-    if (string.IsNullOrWhiteSpace(req.Username) || string.IsNullOrWhiteSpace(req.Email) || string.IsNullOrWhiteSpace(req.Password) || req.Password.Length < 8)
-    {
-        return Results.BadRequest(new { error = "Thông tin đăng ký không hợp lệ (mật khẩu >= 8 ký tự)." });
-    }
+    if (!InputSecurityValidator.IsValidUsername(req.Username))
+        return Results.BadRequest(new { error = "Tên đăng nhập không hợp lệ (3–32 ký tự chữ, số, ., _, -)." });
+    if (!InputSecurityValidator.IsValidEmail(req.Email))
+        return Results.BadRequest(new { error = "Địa chỉ email không hợp lệ." });
+    if (string.IsNullOrWhiteSpace(req.Password) || req.Password.Length < 8 || req.Password.Length > 128)
+        return Results.BadRequest(new { error = "Mật khẩu phải từ 8 đến 128 ký tự." });
+    if (req.FullName is not null && req.FullName.Length > 120)
+        return Results.BadRequest(new { error = "Họ tên vượt quá 120 ký tự." });
 
     var created = await db.CreateUserAsync(req.Username.Trim(), req.Email.Trim(), req.FullName?.Trim() ?? req.Username, req.Password, "Standard");
     if (created is null)
@@ -112,6 +116,11 @@ app.MapPost("/api/v1/auth/register", async (RegisterRequest req, CentralSecurity
 
 app.MapPost("/api/v1/auth/login", async (LoginRequest req, CentralSecurityService db) =>
 {
+    if (string.IsNullOrWhiteSpace(req.UsernameOrEmail) || req.UsernameOrEmail.Length > 256 ||
+        string.IsNullOrWhiteSpace(req.Password) || req.Password.Length > 128)
+    {
+        return Results.Unauthorized();
+    }
     var user = await db.VerifyUserAsync(req.UsernameOrEmail, req.Password);
     if (user is null) return Results.Unauthorized();
 
@@ -128,6 +137,8 @@ app.MapGet("/api/v1/devices", async (CentralSecurityService db) => Results.Ok(aw
 
 app.MapPost("/api/v1/devices/heartbeat", async (HeartbeatRequest req, CentralSecurityService db, IHubContext<SecurityHub> hub) =>
 {
+    if (!InputSecurityValidator.IsValidDeviceId(req.DeviceId))
+        return Results.BadRequest(new { error = "DeviceId không hợp lệ." });
     var device = await db.UpsertDeviceHeartbeatAsync(req);
     await hub.Clients.All.SendAsync("DeviceUpdated", device);
     return Results.Ok(new { ok = true, device, pendingCommands = await db.ConsumePendingCommandsAsync(req.DeviceId) });
@@ -135,6 +146,8 @@ app.MapPost("/api/v1/devices/heartbeat", async (HeartbeatRequest req, CentralSec
 
 app.MapPost("/api/v1/devices/{deviceId}/remote-scan", async (string deviceId, RemoteScanRequest req, ClaimsPrincipal user, CentralSecurityService db, IHubContext<SecurityHub> hub) =>
 {
+    if (!InputSecurityValidator.IsValidDeviceId(deviceId) || !InputSecurityValidator.IsAllowedScanMode(req.Mode))
+        return Results.BadRequest(new { error = "DeviceId hoặc chế độ quét (Quick/Full) không hợp lệ." });
     await db.QueueRemoteCommandAsync(deviceId, $"SCAN:{req.Mode}");
     await db.LogAuditAsync(user.Identity?.Name ?? "unknown", "REMOTE_SCAN", $"Dispatched {req.Mode} scan to {deviceId}");
     await hub.Clients.All.SendAsync("RemoteScanRequested", new { deviceId, mode = req.Mode, issuedAt = DateTime.UtcNow });
@@ -146,8 +159,12 @@ app.MapGet("/api/v1/signatures", async (CentralSecurityService db) => Results.Ok
 
 app.MapPost("/api/v1/signatures", async (CreateSignatureRequest req, ClaimsPrincipal user, CentralSecurityService db, IHubContext<SecurityHub> hub) =>
 {
-    if (string.IsNullOrWhiteSpace(req.Sha256) || string.IsNullOrWhiteSpace(req.ThreatName))
-        return Results.BadRequest(new { error = "SHA-256 và Tên mối đe dọa là bắt buộc." });
+    if (!InputSecurityValidator.IsValidSha256(req.Sha256))
+        return Results.BadRequest(new { error = "SHA-256 phải gồm đúng 64 ký tự thập lục phân (hex)." });
+    if (string.IsNullOrWhiteSpace(req.ThreatName) || req.ThreatName.Length > 200)
+        return Results.BadRequest(new { error = "Tên mối đe dọa không hợp lệ (1–200 ký tự)." });
+    if (!InputSecurityValidator.IsAllowedCategory(req.Category) || !InputSecurityValidator.IsAllowedSeverity(req.Severity))
+        return Results.BadRequest(new { error = "Nhóm mã độc hoặc mức độ nghiêm trọng không hợp lệ." });
 
     var item = await db.AddSignatureAsync(req);
     await db.LogAuditAsync(user.Identity?.Name ?? "unknown", "SIGNATURE_ADD", $"{req.ThreatName} ({req.Sha256[..Math.Min(12, req.Sha256.Length)]})");
@@ -168,8 +185,12 @@ app.MapGet("/api/v1/yara", async (CentralSecurityService db) => Results.Ok(await
 
 app.MapPost("/api/v1/yara", async (CreateYaraRequest req, ClaimsPrincipal user, CentralSecurityService db, IHubContext<SecurityHub> hub) =>
 {
-    if (string.IsNullOrWhiteSpace(req.RuleName) || string.IsNullOrWhiteSpace(req.RuleSource))
-        return Results.BadRequest(new { error = "Tên quy tắc và nội dung YARA là bắt buộc." });
+    if (!InputSecurityValidator.IsValidYaraRuleName(req.RuleName))
+        return Results.BadRequest(new { error = "Tên quy tắc YARA chỉ gồm chữ, số, _, ., - (3–128 ký tự)." });
+    if (string.IsNullOrWhiteSpace(req.RuleSource) || req.RuleSource.Length > 16384)
+        return Results.BadRequest(new { error = "Nội dung luật YARA không hợp lệ (tối đa 16 KB)." });
+    if (!InputSecurityValidator.IsAllowedCategory(req.Category) || !InputSecurityValidator.IsAllowedSeverity(req.Severity))
+        return Results.BadRequest(new { error = "Nhóm hoặc mức độ luật YARA không hợp lệ." });
 
     var rule = await db.AddYaraRuleAsync(req);
     await db.LogAuditAsync(user.Identity?.Name ?? "unknown", "YARA_ADD", req.RuleName);
@@ -198,6 +219,8 @@ app.MapGet("/api/v1/detections", async (CentralSecurityService db) => Results.Ok
 
 app.MapPost("/api/v1/detections", async (DetectionReportRequest req, CentralSecurityService db, IHubContext<SecurityHub> hub) =>
 {
+    if (!InputSecurityValidator.IsValidDeviceId(req.DeviceId) || string.IsNullOrWhiteSpace(req.FileName) || req.FileName.Length > 260)
+        return Results.BadRequest(new { error = "Thông tin báo cáo phát hiện không hợp lệ." });
     var saved = await db.AddDetectionAsync(req);
     await db.LogAuditAsync(req.DeviceId, "DETECTION_REPORTED", $"{req.ThreatName} on {req.FileName}");
     await hub.Clients.All.SendAsync("DetectionAlert", saved);
