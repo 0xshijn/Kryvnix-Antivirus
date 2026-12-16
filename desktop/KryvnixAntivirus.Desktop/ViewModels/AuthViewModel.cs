@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using KryvnixAntivirus.Desktop.Services;
@@ -11,7 +12,7 @@ public enum AuthDialogMode
     ChangePassword
 }
 
-public partial class AuthViewModel : ObservableObject
+public partial class AuthViewModel : ObservableValidator
 {
     private readonly IAuthService _authService;
     private readonly IAppStateService _appState;
@@ -19,10 +20,25 @@ public partial class AuthViewModel : ObservableObject
     [ObservableProperty] private bool _isOpen;
     [ObservableProperty] private AuthDialogMode _mode = AuthDialogMode.Register;
 
-    // Register fields
-    [ObservableProperty] private string _fullName = string.Empty;
-    [ObservableProperty] private string _username = string.Empty;
-    [ObservableProperty] private string _email = string.Empty;
+    // Register fields (validated inline via INotifyDataErrorInfo / ObservableValidator)
+    [ObservableProperty]
+    [NotifyDataErrorInfo]
+    [Required(ErrorMessage = "Vui lòng nhập họ và tên.")]
+    [MinLength(2, ErrorMessage = "Họ và tên tối thiểu 2 ký tự.")]
+    private string _fullName = string.Empty;
+
+    [ObservableProperty]
+    [NotifyDataErrorInfo]
+    [Required(ErrorMessage = "Vui lòng nhập tên đăng nhập.")]
+    [RegularExpression(@"^[a-zA-Z0-9._-]{3,32}$", ErrorMessage = "3–32 ký tự (chữ, số, ., _, -).")]
+    private string _username = string.Empty;
+
+    [ObservableProperty]
+    [NotifyDataErrorInfo]
+    [Required(ErrorMessage = "Vui lòng nhập địa chỉ email.")]
+    [EmailAddress(ErrorMessage = "Định dạng email không hợp lệ.")]
+    private string _email = string.Empty;
+
     [ObservableProperty] private string _password = string.Empty;
     [ObservableProperty] private string _confirmPassword = string.Empty;
 
@@ -127,6 +143,7 @@ public partial class AuthViewModel : ObservableObject
     public void Open(AuthDialogMode initialMode)
     {
         ClearSensitiveFields();
+        ClearErrors();
         Mode = initialMode;
         ErrorMessage = string.Empty;
         SuccessMessage = string.Empty;
@@ -153,6 +170,14 @@ public partial class AuthViewModel : ObservableObject
     private async Task SubmitRegisterAsync()
     {
         if (IsBusy) return;
+        ValidateProperty(FullName, nameof(FullName));
+        ValidateProperty(Username, nameof(Username));
+        ValidateProperty(Email, nameof(Email));
+        if (GetErrors(nameof(FullName)).Any() || GetErrors(nameof(Username)).Any() || GetErrors(nameof(Email)).Any())
+        {
+            ErrorMessage = "Vui lòng kiểm tra lại các trường báo lỗi (dấu đỏ) trước khi đăng ký.";
+            return;
+        }
         IsBusy = true;
         ErrorMessage = string.Empty;
         SuccessMessage = string.Empty;
@@ -181,6 +206,14 @@ public partial class AuthViewModel : ObservableObject
     private async Task SubmitLoginAsync()
     {
         if (IsBusy) return;
+        ValidateProperty(FullName, nameof(FullName));
+        ValidateProperty(Username, nameof(Username));
+        ValidateProperty(Email, nameof(Email));
+        if (GetErrors(nameof(FullName)).Any() || GetErrors(nameof(Username)).Any() || GetErrors(nameof(Email)).Any())
+        {
+            ErrorMessage = "Vui lòng kiểm tra lại các trường báo lỗi (dấu đỏ) trước khi đăng ký.";
+            return;
+        }
         IsBusy = true;
         ErrorMessage = string.Empty;
         SuccessMessage = string.Empty;
@@ -209,6 +242,14 @@ public partial class AuthViewModel : ObservableObject
     private async Task SubmitChangePasswordAsync()
     {
         if (IsBusy) return;
+        ValidateProperty(FullName, nameof(FullName));
+        ValidateProperty(Username, nameof(Username));
+        ValidateProperty(Email, nameof(Email));
+        if (GetErrors(nameof(FullName)).Any() || GetErrors(nameof(Username)).Any() || GetErrors(nameof(Email)).Any())
+        {
+            ErrorMessage = "Vui lòng kiểm tra lại các trường báo lỗi (dấu đỏ) trước khi đăng ký.";
+            return;
+        }
         IsBusy = true;
         ErrorMessage = string.Empty;
         SuccessMessage = string.Empty;

@@ -28,7 +28,7 @@ CREATE TABLE IF NOT EXISTS scan_sessions (
 
 CREATE TABLE IF NOT EXISTS detections (
     id TEXT PRIMARY KEY,
-    scan_session_id TEXT,
+    scan_session_id TEXT REFERENCES scan_sessions(id) ON DELETE SET NULL,
     file_name TEXT NOT NULL,
     file_path TEXT NOT NULL,
     sha256 TEXT NOT NULL,
@@ -40,6 +40,16 @@ CREATE TABLE IF NOT EXISTS detections (
     file_size INTEGER NOT NULL DEFAULT 0,
     action_taken TEXT NOT NULL,
     detected_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS yara_rules (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    rule_name TEXT NOT NULL UNIQUE,
+    category TEXT NOT NULL DEFAULT 'Custom',
+    severity TEXT NOT NULL DEFAULT 'High',
+    rule_source TEXT NOT NULL,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    updated_at TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS quarantine_items (

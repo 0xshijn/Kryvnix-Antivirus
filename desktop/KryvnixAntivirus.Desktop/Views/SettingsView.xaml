@@ -140,7 +140,7 @@
 
                         <StackPanel Grid.Column="0">
                             <TextBlock Text="Kích thước tệp tối đa được quét (MB)" Style="{StaticResource SecondaryTextStyle}" Margin="0,0,0,6" />
-                            <TextBox Style="{StaticResource KryvnixTextBox}" Text="{Binding MaxFileSizeMb, Mode=TwoWay}" />
+                            <TextBox Style="{StaticResource KryvnixTextBox}" Text="{Binding MaxFileSizeMb, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" />
                         </StackPanel>
 
                         <StackPanel Grid.Column="2">
@@ -170,12 +170,12 @@
 
                         <StackPanel Grid.Column="0">
                             <TextBlock Text="Tên Windows Named Pipe" Style="{StaticResource SecondaryTextStyle}" Margin="0,0,0,5" />
-                            <TextBox Style="{StaticResource KryvnixTextBox}" Text="{Binding NamedPipeName, Mode=TwoWay}" />
+                            <TextBox Style="{StaticResource KryvnixTextBox}" Text="{Binding NamedPipeName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" />
                         </StackPanel>
 
                         <StackPanel Grid.Column="2">
                             <TextBlock Text="Địa chỉ máy chủ REST API trung tâm" Style="{StaticResource SecondaryTextStyle}" Margin="0,0,0,5" />
-                            <TextBox Style="{StaticResource KryvnixTextBox}" Text="{Binding BackendApiBaseUrl, Mode=TwoWay}" />
+                            <TextBox Style="{StaticResource KryvnixTextBox}" Text="{Binding BackendApiBaseUrl, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" />
                         </StackPanel>
                     </Grid>
 
@@ -208,6 +208,8 @@
                 <Grid>
                     <TextBlock Text="{Binding StatusMessage}" Foreground="#4ADE80" FontSize="13" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,260,0" />
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                        <Button Content="Xuất XML" Command="{Binding ExportXmlConfigCommand}" Style="{StaticResource KryvnixSecondaryButton}" Margin="0,0,8,0" ToolTip="Xuất cài đặt &amp; danh sách loại trừ ra tệp XML" />
+                        <Button Content="Nhập XML" Command="{Binding ImportXmlConfigCommand}" Style="{StaticResource KryvnixSecondaryButton}" Margin="0,0,8,0" ToolTip="Nhập cài đặt &amp; danh sách loại trừ từ tệp XML" />
                         <Button Content="Khôi phục dữ liệu mẫu" Command="{Binding ResetSampleDataCommand}" Style="{StaticResource KryvnixSecondaryButton}" Margin="0,0,10,0" />
                         <Button Content="Lưu tất cả cài đặt" Command="{Binding SaveSettingsCommand}" Style="{StaticResource KryvnixPrimaryButton}" />
                     </StackPanel>

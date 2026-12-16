@@ -27,4 +27,20 @@ public partial class PeAnalyzerView : UserControl
             }
         }
     }
+
+    private void PopOutCompare_Click(object sender, RoutedEventArgs e)
+    {
+        if (Application.Current is App app)
+        {
+            app.OpenPeComparisonWindow();
+        }
+    }
+
+    private void PrintPeReport_Click(object sender, RoutedEventArgs e)
+    {
+        if (Application.Current is App app && DataContext is PeAnalyzerViewModel vm)
+        {
+            app.OpenPeReportPreview(vm.Report);
+        }
+    }
 }

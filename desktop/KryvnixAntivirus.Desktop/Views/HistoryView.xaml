@@ -8,15 +8,17 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- Filter & Export Toolbar -->
+        <!-- Filter, DatePicker & Export Toolbar -->
         <Border Grid.Row="0" Style="{StaticResource KryvnixCardStyle}" Padding="16" Margin="0,0,0,16">
             <StackPanel>
-                <Grid Margin="0,0,0,12">
+                <Grid Margin="0,0,0,10">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="12" />
-                        <ColumnDefinition Width="140" />
-                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="10" />
+                        <ColumnDefinition Width="135" />
+                        <ColumnDefinition Width="10" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="8" />
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="8" />
                         <ColumnDefinition Width="Auto" />
@@ -24,12 +26,25 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
-                    <TextBox Grid.Column="0" Style="{StaticResource KryvnixTextBox}" Text="{Binding SearchQuery, UpdateSourceTrigger=PropertyChanged}" ToolTip="Tìm kiếm sự kiện..." />
+                    <TextBox Grid.Column="0" Style="{StaticResource KryvnixTextBox}" Text="{Binding SearchQuery, UpdateSourceTrigger=PropertyChanged}" ToolTip="Tìm kiếm sự kiện theo tiêu đề hoặc mô tả..." />
                     <ComboBox Grid.Column="2" Style="{StaticResource KryvnixComboBox}" ItemsSource="{Binding TimeRangeOptions}" SelectedIndex="{Binding SelectedTimeRangeIndex, Mode=TwoWay}" />
-                    <Button Grid.Column="4" Content="Xuất CSV" Command="{Binding ExportCsvCommand}" Style="{StaticResource KryvnixSecondaryButton}" />
-                    <Button Grid.Column="6" Content="Xuất JSON" Command="{Binding ExportJsonCommand}" Style="{StaticResource KryvnixSecondaryButton}" />
-                    <Button Grid.Column="8" Content="Xóa lịch sử" Command="{Binding ClearHistoryCommand}" Style="{StaticResource KryvnixDangerButton}" />
+                    <Button Grid.Column="4" Content="{Binding ViewModeButtonLabel}" Command="{Binding ToggleViewModeCommand}" Style="{StaticResource KryvnixSecondaryButton}" ToolTip="Chuyển đổi giữa giao diện Timeline và bảng lưới DataGrid" />
+                    <Button Grid.Column="6" Content="Xuất CSV" Command="{Binding ExportCsvCommand}" Style="{StaticResource KryvnixSecondaryButton}" />
+                    <Button Grid.Column="8" Content="Xuất JSON" Command="{Binding ExportJsonCommand}" Style="{StaticResource KryvnixSecondaryButton}" />
+                    <Button Grid.Column="10" Content="Xóa lịch sử" Command="{Binding ClearHistoryCommand}" Style="{StaticResource KryvnixDangerButton}" />
                 </Grid>
+
+                <!-- DatePicker Range Filter (EF Core LINQ to Entities) -->
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,10" VerticalAlignment="Center">
+                    <TextBlock Text="Lọc khoảng ngày (EF Core):" Foreground="#94A3B8" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <TextBlock Text="Từ:" Foreground="#CBD5E1" FontSize="12" VerticalAlignment="Center" Margin="0,0,6,0" />
+                    <DatePicker Width="130" Style="{StaticResource KryvnixDatePicker}" SelectedDate="{Binding FromDate, Mode=TwoWay}" ToolTip="Chọn ngày bắt đầu" />
+                    <TextBlock Text="Đến:" Foreground="#CBD5E1" FontSize="12" VerticalAlignment="Center" Margin="10,0,6,0" />
+                    <DatePicker Width="130" Style="{StaticResource KryvnixDatePicker}" SelectedDate="{Binding ToDate, Mode=TwoWay}" ToolTip="Chọn ngày kết thúc" />
+                    <Button Content="Xóa lọc ngày" Command="{Binding ClearDateFilterCommand}" Style="{StaticResource KryvnixGhostButton}" Margin="8,0,0,0"
+                            Visibility="{Binding HasCustomDateRange, Converter={StaticResource BoolToVis}}" />
+                    <TextBlock Text="{Binding Events.Count, StringFormat='Hiển thị {0} sự kiện'}" Foreground="#64748B" FontSize="12" VerticalAlignment="Center" Margin="14,0,0,0" />
+                </StackPanel>
 
                 <StackPanel Orientation="Horizontal">
                     <RadioButton Content="Tất cả" GroupName="HistFilter" Style="{StaticResource FilterPillButton}" IsChecked="True" Command="{Binding SetFilterCommand}" CommandParameter="All" />
@@ -44,13 +59,24 @@
             </StackPanel>
         </Border>
 
-        <!-- Timeline Feed -->
-        <Border Grid.Row="1" Style="{StaticResource KryvnixCardStyle}" Padding="16">
+        <!-- Mode 1: Timeline Feed -->
+        <Border Grid.Row="1" Style="{StaticResource KryvnixCardStyle}" Padding="16"
+                Visibility="{Binding IsTableView, Converter={StaticResource InverseBoolToVis}}">
             <ScrollViewer VerticalScrollBarVisibility="Auto">
                 <ItemsControl ItemsSource="{Binding Events}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
                             <Border BorderBrush="#1E2B3C" BorderThickness="0,0,0,1" Padding="4,12">
+                                <Border.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem Header="Sao chép chi tiết sự kiện"
+                                                  Command="{Binding PlacementTarget.Tag.CopyEventDetailsCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                  CommandParameter="{Binding}" />
+                                    </ContextMenu>
+                                </Border.ContextMenu>
+                                <Border.Tag>
+                                    <Binding Path="DataContext" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                                </Border.Tag>
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto" />
@@ -87,6 +113,29 @@
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
             </ScrollViewer>
+        </Border>
+
+        <!-- Mode 2: Sortable DataGrid with ContextMenu -->
+        <Border Grid.Row="1" Style="{StaticResource KryvnixCardStyle}" Padding="12"
+                Visibility="{Binding IsTableView, Converter={StaticResource BoolToVis}}">
+            <DataGrid Style="{StaticResource KryvnixDataGrid}"
+                      ItemsSource="{Binding Events}"
+                      SelectedItem="{Binding SelectedEvent, Mode=TwoWay}">
+                <DataGrid.ContextMenu>
+                    <ContextMenu>
+                        <MenuItem Header="Sao chép dòng đang chọn" Command="{Binding CopyEventDetailsCommand}" />
+                        <MenuItem Header="Xuất danh sách ra CSV" Command="{Binding ExportCsvCommand}" />
+                        <MenuItem Header="Xuất danh sách ra JSON" Command="{Binding ExportJsonCommand}" />
+                    </ContextMenu>
+                </DataGrid.ContextMenu>
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="Thời gian" Binding="{Binding CreatedAt, StringFormat='dd/MM/yyyy HH:mm:ss'}" Width="155" />
+                    <DataGridTextColumn Header="Loại sự kiện" Binding="{Binding EventType}" Width="140" />
+                    <DataGridTextColumn Header="Mức độ" Binding="{Binding Severity}" Width="95" />
+                    <DataGridTextColumn Header="Tiêu đề" Binding="{Binding Title}" Width="240" />
+                    <DataGridTextColumn Header="Mô tả chi tiết" Binding="{Binding Description}" Width="*" />
+                </DataGrid.Columns>
+            </DataGrid>
         </Border>
     </Grid>
 </UserControl>

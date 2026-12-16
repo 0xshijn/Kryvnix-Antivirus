@@ -45,9 +45,9 @@ function saveSession(s: Session | null) {
 }
 
 const DEMO_DEVICES: Device[] = [
-  { deviceId: 'KRV-DESKTOP-MAIN', hostname: 'WORKSTATION-01', osVersion: 'Windows 11 Pro', agentVersion: '2.0.0', dbVersion: 'v2026.11.25', realtimeEnabled: true, status: 'Protected', lastHeartbeat: new Date().toISOString() },
-  { deviceId: 'KRV-FINANCE-02', hostname: 'FINANCE-PC-02', osVersion: 'Windows 11 Enterprise', agentVersion: '2.0.0', dbVersion: 'v2026.11.25', realtimeEnabled: true, status: 'Protected', lastHeartbeat: new Date().toISOString() },
-  { deviceId: 'KRV-LAB-03', hostname: 'MALWARE-LAB-03', osVersion: 'Windows 10 Pro', agentVersion: '2.0.0', dbVersion: 'v2025.01.15', realtimeEnabled: false, status: 'Attention', lastHeartbeat: new Date().toISOString() },
+  { deviceId: 'KRV-DESKTOP-MAIN', hostname: 'WORKSTATION-01', osVersion: 'Windows 11 Pro', agentVersion: '3.0.0', dbVersion: 'v2026.12.16', realtimeEnabled: true, status: 'Protected', lastHeartbeat: new Date().toISOString() },
+  { deviceId: 'KRV-FINANCE-02', hostname: 'FINANCE-PC-02', osVersion: 'Windows 11 Enterprise', agentVersion: '3.0.0', dbVersion: 'v2026.12.16', realtimeEnabled: true, status: 'Protected', lastHeartbeat: new Date().toISOString() },
+  { deviceId: 'KRV-LAB-03', hostname: 'MALWARE-LAB-03', osVersion: 'Windows 10 Pro', agentVersion: '3.0.0', dbVersion: 'v2025.01.15', realtimeEnabled: false, status: 'Attention', lastHeartbeat: new Date().toISOString() },
 ];
 const DEMO_SIGNATURES: Signature[] = [
   { id: 1, sha256: '275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f', threatName: 'EICAR-Test-File', category: 'Trojan', severity: 'High', addedAt: new Date().toISOString() },

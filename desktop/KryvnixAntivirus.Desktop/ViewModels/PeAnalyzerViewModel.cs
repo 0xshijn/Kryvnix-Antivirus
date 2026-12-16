@@ -171,7 +171,6 @@ public partial class PeAnalyzerViewModel : ObservableObject
             candidates.Add(Path.Combine(cur.FullName, "DemoSamples"));
         }
 
-        candidates.Add(@"C:\Users\Shiin\Downloads\LT-Win\Demo\DemoSamples");
         return candidates.FirstOrDefault(d => Directory.Exists(d) && File.Exists(Path.Combine(d, "Demo_Injection_YARA.exe")));
     }
 

@@ -21,6 +21,17 @@
                         </StackPanel>
 
                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Content="Mở cửa sổ đối chiếu"
+                                    Click="PopOutCompare_Click"
+                                    Style="{StaticResource KryvnixSecondaryButton}"
+                                    Margin="0,0,8,0"
+                                    ToolTip="Mở cửa sổ phân tích PE độc lập để so sánh 2 tệp song song (Multi-Document)" />
+                            <Button Content="In báo cáo PE"
+                                    Click="PrintPeReport_Click"
+                                    Style="{StaticResource KryvnixSecondaryButton}"
+                                    Margin="0,0,8,0"
+                                    Visibility="{Binding HasReport, Converter={StaticResource BoolToVis}}"
+                                    ToolTip="Mở cửa sổ xem trước A4 &amp; in báo cáo phân tích PE hiện tại" />
                             <Button Content="Mở thư mục Demo"
                                     Command="{Binding OpenDemoSamplesFolderCommand}"
                                     Style="{StaticResource KryvnixSecondaryButton}"

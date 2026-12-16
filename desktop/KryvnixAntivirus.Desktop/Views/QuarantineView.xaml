@@ -42,13 +42,15 @@
             </Border>
         </Grid>
 
-        <!-- Toolbar: Search + Category + Purge -->
+        <!-- Toolbar: Search + Category + Sort (IComparer) + Purge -->
         <Border Grid.Row="1" Style="{StaticResource KryvnixCardStyle}" Padding="14" Margin="0,0,0,16">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="12" />
-                    <ColumnDefinition Width="170" />
+                    <ColumnDefinition Width="150" />
+                    <ColumnDefinition Width="12" />
+                    <ColumnDefinition Width="180" />
                     <ColumnDefinition Width="12" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
@@ -58,8 +60,13 @@
                          ToolTip="Tìm theo tên tệp, đường dẫn hoặc tên mã độc..." />
                 <ComboBox Grid.Column="2" Style="{StaticResource KryvnixComboBox}"
                           ItemsSource="{Binding CategoryFilters}"
-                          SelectedItem="{Binding SelectedCategory, Mode=TwoWay}" />
-                <Button Grid.Column="4" Content="Dọn sạch khu cách ly"
+                          SelectedItem="{Binding SelectedCategory, Mode=TwoWay}"
+                          ToolTip="Lọc theo nhóm mã độc" />
+                <ComboBox Grid.Column="4" Style="{StaticResource KryvnixComboBox}"
+                          ItemsSource="{Binding SortOptions}"
+                          SelectedIndex="{Binding SelectedSortIndex, Mode=TwoWay}"
+                          ToolTip="Sắp xếp đa tiêu chí (IComparer)" />
+                <Button Grid.Column="6" Content="Dọn sạch khu cách ly"
                         Command="{Binding PurgeAllCommand}"
                         Style="{StaticResource KryvnixDangerButton}" />
             </Grid>
@@ -78,6 +85,23 @@
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
                                 <Border Background="#101925" BorderBrush="#233144" BorderThickness="1" CornerRadius="10" Padding="14,12" Margin="0,5">
+                                    <Border.Tag>
+                                        <Binding Path="DataContext" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                                    </Border.Tag>
+                                    <Border.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem Header="Khôi phục tệp"
+                                                      Command="{Binding PlacementTarget.Tag.RestoreItemCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                      CommandParameter="{Binding}" />
+                                            <MenuItem Header="Sao chép mã SHA-256"
+                                                      Command="{Binding PlacementTarget.Tag.CopySha256Command, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                      CommandParameter="{Binding}" />
+                                            <Separator />
+                                            <MenuItem Header="Xóa vĩnh viễn"
+                                                      Command="{Binding PlacementTarget.Tag.DeleteItemCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                      CommandParameter="{Binding}" />
+                                        </ContextMenu>
+                                    </Border.ContextMenu>
                                     <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="Auto" />

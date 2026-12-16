@@ -178,6 +178,7 @@ public partial class App : Application
         services.AddSingleton<ISystemTrayService, SystemTrayService>();
         services.AddSingleton<IAuthService, AuthService>();
         services.AddSingleton<IAppStateService, AppStateService>();
+        services.AddSingleton<SecurityReportBuilder>();
         services.AddHttpClient<IBackendApiClient, BackendApiClient>();
 
         // ViewModels
@@ -194,6 +195,48 @@ public partial class App : Application
 
         // Main Window
         services.AddSingleton<MainWindow>();
+    }
+
+    public void OpenPeComparisonWindow()
+    {
+        if (_serviceProvider is null) return;
+        var vm = new PeAnalyzerViewModel(
+            _serviceProvider.GetRequiredService<IStaticPeInspectorService>(),
+            _serviceProvider.GetRequiredService<IThreatIntelligenceService>(),
+            _serviceProvider.GetRequiredService<IQuarantineService>(),
+            _serviceProvider.GetRequiredService<IAppStateService>());
+
+        var win = new Window
+        {
+            Title = "Phân tích PE (7 Bước) — Cửa sổ đối chiếu song song",
+            Width = 1140,
+            Height = 780,
+            MinWidth = 900,
+            MinHeight = 620,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Owner = _mainWindow,
+            Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(11, 17, 27)),
+            Content = new System.Windows.Controls.Border
+            {
+                Padding = new Thickness(16),
+                Child = new PeAnalyzerView { DataContext = vm }
+            }
+        };
+        win.Show();
+    }
+
+    public void OpenPeReportPreview(PeAnalysisReport? peReport)
+    {
+        if (_serviceProvider is null) return;
+        var builder = _serviceProvider.GetRequiredService<SecurityReportBuilder>();
+        var win = new ReportPreviewWindow(
+            builder,
+            peReport is not null ? SecurityReportKind.PeStaticAnalysis : SecurityReportKind.ExecutiveSummary,
+            peReport)
+        {
+            Owner = _mainWindow
+        };
+        win.ShowDialog();
     }
 
     public void ShowMainWindow()

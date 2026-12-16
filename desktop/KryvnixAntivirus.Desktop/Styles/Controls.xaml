@@ -229,6 +229,23 @@
         </Setter>
     </Style>
 
+    <!-- Inline ErrorProvider-style Validation Template -->
+    <ControlTemplate x:Key="KryvnixValidationErrorTemplate">
+        <Grid>
+            <Border BorderBrush="#EF4444" BorderThickness="1.5" CornerRadius="9">
+                <AdornedElementPlaceholder x:Name="Adorned" />
+            </Border>
+            <Border Width="18" Height="18" CornerRadius="9"
+                    Background="#EF4444"
+                    HorizontalAlignment="Right" VerticalAlignment="Center"
+                    Margin="0,0,8,0"
+                    ToolTip="{Binding [0].ErrorContent}">
+                <TextBlock Text="!" Foreground="#FFFFFF" FontWeight="Bold" FontSize="11.5"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+        </Grid>
+    </ControlTemplate>
+
     <!-- Dark Fluent TextBox -->
     <Style x:Key="KryvnixTextBox" TargetType="TextBox">
         <Setter Property="Background" Value="#101925" />
@@ -240,6 +257,7 @@
         <Setter Property="FontSize" Value="13.5" />
         <Setter Property="Padding" Value="12,8" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Validation.ErrorTemplate" Value="{StaticResource KryvnixValidationErrorTemplate}" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="TextBox">
@@ -253,6 +271,10 @@
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsKeyboardFocused" Value="True">
                             <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource AccentPrimaryBrush}" />
+                        </Trigger>
+                        <Trigger Property="Validation.HasError" Value="True">
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="#EF4444" />
+                            <Setter Property="ToolTip" Value="{Binding RelativeSource={RelativeSource Self}, Path=(Validation.Errors)[0].ErrorContent}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -555,6 +577,95 @@
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
+    </Style>
+
+    <!-- Dark Fluent DataGrid (Lab 05 / Chương 3 Data Grid) -->
+    <Style x:Key="KryvnixDataGrid" TargetType="DataGrid">
+        <Setter Property="Background" Value="#0F1824" />
+        <Setter Property="Foreground" Value="#E2E8F0" />
+        <Setter Property="BorderBrush" Value="#1E2B3C" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="RowBackground" Value="#101925" />
+        <Setter Property="AlternatingRowBackground" Value="#131E2D" />
+        <Setter Property="HorizontalGridLinesBrush" Value="#1C293B" />
+        <Setter Property="VerticalGridLinesBrush" Value="#1C293B" />
+        <Setter Property="GridLinesVisibility" Value="Horizontal" />
+        <Setter Property="HeadersVisibility" Value="Column" />
+        <Setter Property="AutoGenerateColumns" Value="False" />
+        <Setter Property="IsReadOnly" Value="True" />
+        <Setter Property="CanUserAddRows" Value="False" />
+        <Setter Property="CanUserDeleteRows" Value="False" />
+        <Setter Property="CanUserSortColumns" Value="True" />
+        <Setter Property="SelectionMode" Value="Single" />
+        <Setter Property="SelectionUnit" Value="FullRow" />
+        <Setter Property="RowHeight" Value="38" />
+        <Setter Property="FontSize" Value="12.5" />
+        <Setter Property="ColumnHeaderStyle">
+            <Setter.Value>
+                <Style TargetType="DataGridColumnHeader">
+                    <Setter Property="Background" Value="#152233" />
+                    <Setter Property="Foreground" Value="#94A3B8" />
+                    <Setter Property="FontWeight" Value="SemiBold" />
+                    <Setter Property="FontSize" Value="12" />
+                    <Setter Property="Padding" Value="12,9" />
+                    <Setter Property="BorderBrush" Value="#223247" />
+                    <Setter Property="BorderThickness" Value="0,0,1,1" />
+                </Style>
+            </Setter.Value>
+        </Setter>
+        <Setter Property="CellStyle">
+            <Setter.Value>
+                <Style TargetType="DataGridCell">
+                    <Setter Property="Padding" Value="10,0" />
+                    <Setter Property="BorderThickness" Value="0" />
+                    <Setter Property="VerticalAlignment" Value="Center" />
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="DataGridCell">
+                                <Border Padding="{TemplateBinding Padding}" Background="{TemplateBinding Background}">
+                                    <ContentPresenter VerticalAlignment="Center" />
+                                </Border>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                    <Style.Triggers>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter Property="Background" Value="#18344B" />
+                            <Setter Property="Foreground" Value="#FFFFFF" />
+                        </Trigger>
+                    </Style.Triggers>
+                </Style>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Dark Fluent ContextMenu (Chương 4.5) -->
+    <Style TargetType="ContextMenu">
+        <Setter Property="Background" Value="#131E2C" />
+        <Setter Property="Foreground" Value="#E2E8F0" />
+        <Setter Property="BorderBrush" Value="#293A50" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Padding" Value="4" />
+    </Style>
+
+    <Style TargetType="MenuItem">
+        <Setter Property="Foreground" Value="#E2E8F0" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="FontFamily" Value="{StaticResource PrimaryFont}" />
+        <Setter Property="FontSize" Value="12.5" />
+        <Setter Property="Padding" Value="10,6" />
+    </Style>
+
+    <!-- Dark Fluent DatePicker (Chương 3.18 / Lab 05) -->
+    <Style x:Key="KryvnixDatePicker" TargetType="DatePicker">
+        <Setter Property="Background" Value="#101925" />
+        <Setter Property="Foreground" Value="#E2E8F0" />
+        <Setter Property="BorderBrush" Value="{StaticResource BorderBrushDefault}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="FontFamily" Value="{StaticResource PrimaryFont}" />
+        <Setter Property="FontSize" Value="12.5" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Padding" Value="6,4" />
     </Style>
 
 </ResourceDictionary>

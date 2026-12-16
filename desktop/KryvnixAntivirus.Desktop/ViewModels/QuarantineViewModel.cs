@@ -16,6 +16,7 @@ public partial class QuarantineViewModel : ObservableObject
 
     [ObservableProperty] private string _searchQuery = string.Empty;
     [ObservableProperty] private string _selectedCategory = "Tất cả";
+    [ObservableProperty] private int _selectedSortIndex;
     [ObservableProperty] private int _totalCount;
     [ObservableProperty] private long _totalSizeBytes;
     [ObservableProperty] private string _statusMessage = string.Empty;
@@ -23,6 +24,7 @@ public partial class QuarantineViewModel : ObservableObject
 
     public ObservableCollection<QuarantineItem> FilteredItems { get; } = [];
     public List<string> CategoryFilters { get; } = ["Tất cả", "Trojan", "Ransomware", "Spyware", "Worm", "Backdoor", "Adware", "Other"];
+    public List<string> SortOptions { get; } = ["Mới nhất trước", "Mức độ nguy hiểm", "Kích thước lớn nhất", "Tên tệp (A–Z)"];
 
     public QuarantineViewModel(IQuarantineService quarantine, IAppStateService appState)
     {
@@ -33,6 +35,7 @@ public partial class QuarantineViewModel : ObservableObject
 
     partial void OnSearchQueryChanged(string value) => ApplyFilter();
     partial void OnSelectedCategoryChanged(string value) => ApplyFilter();
+    partial void OnSelectedSortIndexChanged(int value) => ApplyFilter();
 
     [RelayCommand]
     public async Task LoadAsync()
@@ -47,6 +50,7 @@ public partial class QuarantineViewModel : ObservableObject
     {
         FilteredItems.Clear();
         var query = SearchQuery.Trim().ToLowerInvariant();
+        var matched = new List<QuarantineItem>();
 
         foreach (var item in _allItems)
         {
@@ -63,8 +67,35 @@ public partial class QuarantineViewModel : ObservableObject
                 continue;
             }
 
+            matched.Add(item);
+        }
+
+        // Multi-criteria sorting via IComparer<QuarantineItem> (Lab 02)
+        var criterion = SelectedSortIndex switch
+        {
+            1 => QuarantineSortCriterion.SeverityHighToLow,
+            2 => QuarantineSortCriterion.SizeLargestFirst,
+            3 => QuarantineSortCriterion.FileNameAsc,
+            _ => QuarantineSortCriterion.NewestFirst
+        };
+        matched.Sort(new QuarantineItemComparer(criterion));
+
+        foreach (var item in matched)
+        {
             FilteredItems.Add(item);
         }
+    }
+
+    [RelayCommand]
+    private void CopySha256(QuarantineItem? item)
+    {
+        if (item is null || string.IsNullOrWhiteSpace(item.Sha256)) return;
+        try
+        {
+            Clipboard.SetText(item.Sha256);
+            StatusMessage = $"Đã sao chép SHA-256 của {item.OriginalName} vào Clipboard.";
+        }
+        catch { /* clipboard busy */ }
     }
 
     [RelayCommand]

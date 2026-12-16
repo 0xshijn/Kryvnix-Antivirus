@@ -49,7 +49,7 @@ public sealed class BackendApiClient : IBackendApiClient
             deviceId = settings.DeviceId,
             hostname = Environment.MachineName,
             osVersion = Environment.OSVersion.ToString(),
-            agentVersion = "2.0.0",
+            agentVersion = "3.0.0",
             dbVersion = settings.DatabaseVersion,
             realtimeEnabled = realtime.IsMasterEnabled,
             timestamp = DateTime.UtcNow
@@ -176,6 +176,11 @@ public sealed class BackendApiClient : IBackendApiClient
                 {
                     await _db.DeleteSyncPayloadAsync(id, ct);
                     synced++;
+                }
+                else if ((int)resp.StatusCode is >= 400 and < 500)
+                {
+                    // Drop permanently malformed 4xx payloads so they do not wedge the offline sync queue.
+                    await _db.DeleteSyncPayloadAsync(id, ct);
                 }
             }
             catch

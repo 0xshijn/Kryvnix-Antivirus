@@ -90,27 +90,85 @@ public sealed class DashboardStats
     public List<ThreatCategoryStat> ThreatBreakdown { get; set; } = [];
 }
 
-public sealed class ActivityEvent
+public abstract class EntityBase
 {
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public DateTime CreatedAt { get; set; } = DateTime.Now;
+}
+
+public abstract class ThreatRecordBase : EntityBase, IComparable<ThreatRecordBase>
+{
+    public string Sha256 { get; set; } = string.Empty;
+    public string ThreatName { get; set; } = string.Empty;
+    public ThreatCategory Category { get; set; } = ThreatCategory.Other;
+    public ThreatSeverity Severity { get; set; } = ThreatSeverity.High;
+
+    public int CompareTo(ThreatRecordBase? other)
+    {
+        if (other is null) return -1;
+        int sevCmp = other.Severity.CompareTo(Severity); // Critical -> Low
+        if (sevCmp != 0) return sevCmp;
+        return string.Compare(ThreatName, other.ThreatName, StringComparison.OrdinalIgnoreCase);
+    }
+}
+
+public enum QuarantineSortCriterion
+{
+    NewestFirst,
+    SeverityHighToLow,
+    SizeLargestFirst,
+    FileNameAsc
+}
+
+public sealed class QuarantineItemComparer : IComparer<QuarantineItem>
+{
+    private readonly QuarantineSortCriterion _criterion;
+
+    public QuarantineItemComparer(QuarantineSortCriterion criterion)
+    {
+        _criterion = criterion;
+    }
+
+    public int Compare(QuarantineItem? x, QuarantineItem? y)
+    {
+        if (ReferenceEquals(x, y)) return 0;
+        if (x is null) return 1;
+        if (y is null) return -1;
+
+        return _criterion switch
+        {
+            QuarantineSortCriterion.SeverityHighToLow => x.CompareTo(y),
+            QuarantineSortCriterion.SizeLargestFirst => y.FileSize.CompareTo(x.FileSize),
+            QuarantineSortCriterion.FileNameAsc => string.Compare(x.OriginalName, y.OriginalName, StringComparison.OrdinalIgnoreCase),
+            _ => y.QuarantinedAt.CompareTo(x.QuarantinedAt)
+        };
+    }
+}
+
+public sealed class LocalYaraRuleRecord : EntityBase
+{
+    public string RuleName { get; set; } = string.Empty;
+    public string Category { get; set; } = "Custom";
+    public ThreatSeverity Severity { get; set; } = ThreatSeverity.High;
+    public string RuleSource { get; set; } = string.Empty;
+    public bool Enabled { get; set; } = true;
+    public DateTime UpdatedAt { get; set; } = DateTime.Now;
+}
+
+public sealed class ActivityEvent : EntityBase
+{
     public ActivityEventType EventType { get; set; }
     public string Title { get; set; } = string.Empty;
     public string Description { get; set; } = string.Empty;
     public ThreatSeverity Severity { get; set; } = ThreatSeverity.Low;
     public bool IsRead { get; set; }
-    public DateTime CreatedAt { get; set; } = DateTime.Now;
 }
 
-public sealed class DetectionItem
+public sealed class DetectionItem : ThreatRecordBase
 {
-    public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public string? ScanSessionId { get; set; }
     public string FileName { get; set; } = string.Empty;
     public string FilePath { get; set; } = string.Empty;
-    public string Sha256 { get; set; } = string.Empty;
-    public string ThreatName { get; set; } = string.Empty;
-    public ThreatCategory Category { get; set; } = ThreatCategory.Other;
-    public ThreatSeverity Severity { get; set; } = ThreatSeverity.High;
     public string DetectionMethod { get; set; } = "Signature";
     public int HeuristicScore { get; set; }
     public double AiConfidence { get; set; }
@@ -152,16 +210,11 @@ public sealed class ScanSummary
     public List<DetectionItem> Detections { get; set; } = [];
 }
 
-public sealed class QuarantineItem
+public sealed class QuarantineItem : ThreatRecordBase
 {
-    public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public string OriginalName { get; set; } = string.Empty;
     public string OriginalPath { get; set; } = string.Empty;
     public string VaultFilePath { get; set; } = string.Empty;
-    public string ThreatName { get; set; } = string.Empty;
-    public ThreatCategory Category { get; set; }
-    public ThreatSeverity Severity { get; set; }
-    public string Sha256 { get; set; } = string.Empty;
     public long FileSize { get; set; }
     public string NonceBase64 { get; set; } = string.Empty;
     public string TagBase64 { get; set; } = string.Empty;
@@ -169,18 +222,16 @@ public sealed class QuarantineItem
     public DateTime QuarantinedAt { get; set; } = DateTime.Now;
 }
 
-public sealed class ExclusionItem
+public sealed class ExclusionItem : EntityBase
 {
-    public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public string ExclusionType { get; set; } = "Folder";
     public string Value { get; set; } = string.Empty;
     public string Reason { get; set; } = string.Empty;
     public DateTime AddedAt { get; set; } = DateTime.Now;
 }
 
-public sealed class UpdateHistoryItem
+public sealed class UpdateHistoryItem : EntityBase
 {
-    public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public string Version { get; set; } = "v2025.01.15";
     public int SignaturesAdded { get; set; }
     public long TotalSignatures { get; set; }
@@ -265,6 +316,7 @@ public sealed class SignatureUpdateResult
     public bool AlreadyUpToDate { get; set; }
     public string NewVersion { get; set; } = string.Empty;
     public int SignaturesAdded { get; set; }
+    public int YaraRulesUpdated { get; set; }
     public long TotalSignatures { get; set; }
     public bool Ed25519Verified { get; set; }
     public string Message { get; set; } = string.Empty;
@@ -272,15 +324,13 @@ public sealed class SignatureUpdateResult
     public string PinnedKeyFingerprint { get; set; } = string.Empty;
 }
 
-public sealed class UserAccount
+public sealed class UserAccount : EntityBase
 {
-    public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public string FullName { get; set; } = string.Empty;
     public string Username { get; set; } = string.Empty;
     public string Email { get; set; } = string.Empty;
     public string PasswordHash { get; set; } = string.Empty;
     public string Role { get; set; } = "Standard";
-    public DateTime CreatedAt { get; set; } = DateTime.Now;
     public DateTime? LastLoginAt { get; set; }
 
     public string Initials

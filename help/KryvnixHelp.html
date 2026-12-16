@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <title>Hướng dẫn sử dụng — Kryvnix Antivirus v3.0</title>
+  <style>
+    body { font-family: 'Segoe UI', sans-serif; background: #0b111b; color: #e2e8f0; max-width: 920px; margin: 32px auto; padding: 0 24px; line-height: 1.65; }
+    h1 { color: #4ade80; border-bottom: 1px solid #1e2b3c; padding-bottom: 12px; }
+    h2 { color: #38bdf8; margin-top: 28px; }
+    .card { background: #121c29; border: 1px solid #223247; border-radius: 12px; padding: 18px 22px; margin: 16px 0; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+    th, td { border: 1px solid #243447; padding: 8px 12px; text-align: left; }
+    th { background: #162334; color: #94a3b8; }
+    code { background: #172334; padding: 2px 6px; border-radius: 5px; color: #86efac; }
+  </style>
+</head>
+<body>
+  <h1>Kryvnix Antivirus v3.0 — Tài liệu Hướng dẫn Sử dụng (Help)</h1>
+  <div class="card">
+    <h2>1. Giới thiệu &amp; Kiến trúc hệ thống</h2>
+    <p><strong>Kryvnix Antivirus v3.0</strong> là ứng dụng bảo vệ máy trạm và phân tích tĩnh PE 7 bước dành cho Windows (.NET 10 / WPF), tổ chức theo <strong>Mô hình 3 lớp (DAL – BLL – Presentation)</strong> kết hợp <strong>Entity Framework Core 10</strong>, CSDL SQLite có khóa ngoại (FK), Native Engine C++20 qua Windows Named Pipe IPC và Backend quản trị tập trung ASP.NET Core 10.</p>
+  </div>
+
+  <div class="card">
+    <h2>2. Quy trình sử dụng nhanh</h2>
+    <ol>
+      <li><strong>Quét virus thử nghiệm:</strong> Vào trang <em>Quét virus</em> (<code>Ctrl+2</code>) → nhấn <strong>Tạo bộ mẫu &amp; quét thử</strong> để kiểm chứng 6 lớp phát hiện trong Demo Sandbox.</li>
+      <li><strong>Phân tích tĩnh PE 7 Bước:</strong> Vào <em>Phân tích PE</em> (<code>Ctrl+3</code>) → chọn một trong 7 nút Mẫu thử 1-Click hoặc kéo thả tệp <code>.exe/.dll/.jpg/.pdf</code>. Nhấn <strong>Mở cửa sổ đối chiếu</strong> để mở song song 2 cửa sổ phân tích.</li>
+      <li><strong>Khu cách ly AES-256-GCM:</strong> Vào <em>Khu cách ly</em> (<code>Ctrl+5</code>) → sắp xếp theo tiêu chí, chuột phải chọn Khôi phục / Sao chép SHA-256 / Xóa vĩnh viễn.</li>
+      <li><strong>Lịch sử &amp; Báo cáo thống kê:</strong> Vào <em>Lịch sử</em> (<code>Ctrl+6</code>) để lọc bằng <code>DatePicker</code> hoặc chuyển chế độ <code>DataGrid</code>; nhấn <code>Ctrl+P</code> để mở <strong>Xem trước &amp; In Báo cáo A4</strong> (PrintDialog / xuất HTML).</li>
+      <li><strong>Cập nhật chữ ký &amp; XML:</strong> Vào <em>Cập nhật</em> (<code>Ctrl+7</code>) tải gói SHA-256 + luật YARA ký Ed25519; vào <em>Cài đặt</em> (<code>Ctrl+8</code>) để Xuất/Nhập cấu hình XML.</li>
+    </ol>
+  </div>
+
+  <div class="card">
+    <h2>3. Bảng Phím tắt (Shortcuts)</h2>
+    <table>
+      <thead><tr><th>Phím tắt</th><th>Chức năng</th></tr></thead>
+      <tbody>
+        <tr><td><code>Ctrl + 1</code> .. <code>Ctrl + 8</code></td><td>Chuyển nhanh giữa 8 màn hình chức năng</td></tr>
+        <tr><td><code>Ctrl + Q</code></td><td>Khởi chạy Quét nhanh (Quick Scan)</td></tr>
+        <tr><td><code>Ctrl + P</code></td><td>Mở cửa sổ Xem trước &amp; In Báo cáo Thống kê</td></tr>
+        <tr><td><code>F5</code></td><td>Làm mới trạng thái bảo mật &amp; dữ liệu hiện tại</td></tr>
+        <tr><td><code>F1</code></td><td>Mở Trung tâm Trợ giúp (Help)</td></tr>
+        <tr><td><code>Esc</code></td><td>Đóng hộp thoại đăng nhập / cửa sổ phụ</td></tr>
+      </tbody>
+    </table>
+  </div>
+</body>
+</html>

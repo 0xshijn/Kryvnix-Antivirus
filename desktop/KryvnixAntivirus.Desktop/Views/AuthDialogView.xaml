@@ -136,7 +136,7 @@
                         <!-- ==================== REGISTER FORM ==================== -->
                         <StackPanel Visibility="{Binding IsRegisterMode, Converter={StaticResource BoolToVis}}">
                             <TextBlock Text="Họ và tên" FontSize="12.5" Foreground="#CBD5E1" FontWeight="Medium" Margin="0,0,0,5" />
-                            <TextBox Style="{StaticResource KryvnixTextBox}" Text="{Binding FullName, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,11" />
+                            <TextBox Style="{StaticResource KryvnixTextBox}" Text="{Binding FullName, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" Margin="0,0,0,11" />
 
                             <Grid Margin="0,0,0,11">
                                 <Grid.ColumnDefinitions>
@@ -147,12 +147,12 @@
 
                                 <StackPanel Grid.Column="0">
                                     <TextBlock Text="Tên đăng nhập" FontSize="12.5" Foreground="#CBD5E1" FontWeight="Medium" Margin="0,0,0,5" />
-                                    <TextBox Style="{StaticResource KryvnixTextBox}" Text="{Binding Username, UpdateSourceTrigger=PropertyChanged}" />
+                                    <TextBox Style="{StaticResource KryvnixTextBox}" Text="{Binding Username, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" />
                                 </StackPanel>
 
                                 <StackPanel Grid.Column="2">
                                     <TextBlock Text="Địa chỉ Email" FontSize="12.5" Foreground="#CBD5E1" FontWeight="Medium" Margin="0,0,0,5" />
-                                    <TextBox Style="{StaticResource KryvnixTextBox}" Text="{Binding Email, UpdateSourceTrigger=PropertyChanged}" />
+                                    <TextBox Style="{StaticResource KryvnixTextBox}" Text="{Binding Email, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" />
                                 </StackPanel>
                             </Grid>
 

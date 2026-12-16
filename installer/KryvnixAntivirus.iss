@@ -5,7 +5,7 @@
 
 #define MyAppName "Kryvnix Antivirus"
 #ifndef MyAppVersion
-  #define MyAppVersion "2.0.0"
+  #define MyAppVersion "3.0.0"
 #endif
 #define MyAppPublisher "Kryvnix Security"
 #define MyAppURL "https://github.com/0xshijn/Kryvnix-Antivirus"
@@ -39,9 +39,12 @@ Name: "desktopicon"; Description: "Create a Desktop shortcut"; GroupDescription:
 Source: "..\publish\win-x64\KryvnixAntivirus.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\engine\bin\kryvnix_engine.exe"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "..\samples\*"; DestDir: "{app}\samples"; Flags: ignoreversion recursesubdirs
+Source: "..\demo\*"; DestDir: "{app}\demo"; Excludes: "_src\*"; Flags: ignoreversion recursesubdirs skipifsourcedoesntexist
+Source: "..\help\*"; DestDir: "{app}\help"; Flags: ignoreversion recursesubdirs skipifsourcedoesntexist
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
+Name: "{group}\Hướng dẫn sử dụng {#MyAppName}"; Filename: "{app}\help\KryvnixHelp.html"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
 [Run]

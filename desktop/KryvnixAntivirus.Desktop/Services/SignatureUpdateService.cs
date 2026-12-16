@@ -46,6 +46,7 @@ public sealed partial class SignatureUpdateService : ISignatureUpdateService
     {
         public string? Version { get; set; }
         public int SignatureCount { get; set; }
+        public int YaraRuleCount { get; set; }
         public DateTime? PublishedAt { get; set; }
         public string? Payload { get; set; }
         public string? Ed25519Signature { get; set; }
@@ -56,6 +57,16 @@ public sealed partial class SignatureUpdateService : ISignatureUpdateService
     {
         public string? Version { get; set; }
         public List<PayloadSignature>? Signatures { get; set; }
+        public List<PayloadYaraRule>? YaraRules { get; set; }
+    }
+
+    private sealed class PayloadYaraRule
+    {
+        public string? RuleName { get; set; }
+        public string? Category { get; set; }
+        public string? Severity { get; set; }
+        public string? RuleSource { get; set; }
+        public bool Enabled { get; set; } = true;
     }
 
     private sealed class PayloadSignature
@@ -294,16 +305,39 @@ public sealed partial class SignatureUpdateService : ISignatureUpdateService
             });
         }
 
-        progress?.Report((88, $"Đang ghi giao dịch SQLite ({records.Count:N0} chữ ký)..."));
-        var changelog = $"Gói {env.Version}: {records.Count:N0} chữ ký trong gói, xác thực Ed25519 (khóa {pinnedFp})"
+        var yaraRules = new List<LocalYaraRuleRecord>();
+        foreach (var y in payload.YaraRules ?? [])
+        {
+            if (string.IsNullOrWhiteSpace(y.RuleName) || string.IsNullOrWhiteSpace(y.RuleSource)) continue;
+            yaraRules.Add(new LocalYaraRuleRecord
+            {
+                RuleName = y.RuleName.Trim(),
+                Category = string.IsNullOrWhiteSpace(y.Category) ? "Custom" : y.Category.Trim(),
+                Severity = Enum.TryParse<ThreatSeverity>(y.Severity, true, out var ysev) && Enum.IsDefined(ysev) ? ysev : ThreatSeverity.High,
+                RuleSource = y.RuleSource,
+                Enabled = y.Enabled,
+                UpdatedAt = DateTime.Now
+            });
+        }
+
+        progress?.Report((88, $"Đang ghi giao dịch SQLite ({records.Count:N0} chữ ký, {yaraRules.Count:N0} luật YARA)..."));
+        var changelog = $"Gói {env.Version}: {records.Count:N0} chữ ký"
+                        + (yaraRules.Count > 0 ? $", {yaraRules.Count:N0} luật YARA" : string.Empty)
+                        + $", xác thực Ed25519 (khóa {pinnedFp})"
                         + (invalid > 0 ? $"; bỏ qua {invalid:N0} mục SHA-256 không hợp lệ." : ".");
         var (inserted, total) = await _db.ApplySignatureUpdateTransactionAsync(env.Version!, records, changelog, verifiedEd25519: true, ct);
+        if (yaraRules.Count > 0)
+        {
+            await _db.UpsertYaraRulesAsync(yaraRules, ct);
+        }
 
         await _db.AddActivityEventAsync(new ActivityEvent
         {
             EventType = ActivityEventType.DatabaseUpdated,
             Title = automatic ? "Cập nhật cơ sở dữ liệu tự động" : "Cập nhật cơ sở dữ liệu",
-            Description = $"Cập nhật lên phiên bản {env.Version} (+{inserted:N0} chữ ký mới, Ed25519 hợp lệ)",
+            Description = $"Cập nhật lên phiên bản {env.Version} (+{inserted:N0} chữ ký mới"
+                          + (yaraRules.Count > 0 ? $", {yaraRules.Count:N0} luật YARA" : string.Empty)
+                          + ", Ed25519 hợp lệ)",
             Severity = ThreatSeverity.Low,
             IsRead = false,
             CreatedAt = DateTime.Now
@@ -317,10 +351,12 @@ public sealed partial class SignatureUpdateService : ISignatureUpdateService
             AlreadyUpToDate = false,
             NewVersion = env.Version!,
             SignaturesAdded = inserted,
+            YaraRulesUpdated = yaraRules.Count,
             TotalSignatures = total,
             Ed25519Verified = true,
             PinnedKeyFingerprint = pinnedFp,
-            Message = $"Cập nhật thành công phiên bản {env.Version} (+{inserted:N0} chữ ký mới)."
+            Message = $"Cập nhật thành công phiên bản {env.Version} (+{inserted:N0} chữ ký mới"
+                      + (yaraRules.Count > 0 ? $", {yaraRules.Count:N0} luật YARA)." : ").")
         };
     }
 }

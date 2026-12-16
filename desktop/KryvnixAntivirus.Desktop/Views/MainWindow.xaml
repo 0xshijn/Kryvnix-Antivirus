@@ -28,6 +28,22 @@
                             UseAeroCaptionButtons="False" />
     </shell:WindowChrome.WindowChrome>
 
+    <Window.InputBindings>
+        <KeyBinding Key="D1" Modifiers="Control" Command="{Binding NavigateCommand}" CommandParameter="{x:Static models:NavigationPage.Dashboard}" />
+        <KeyBinding Key="D2" Modifiers="Control" Command="{Binding NavigateCommand}" CommandParameter="{x:Static models:NavigationPage.VirusScan}" />
+        <KeyBinding Key="D3" Modifiers="Control" Command="{Binding NavigateCommand}" CommandParameter="{x:Static models:NavigationPage.PeAnalyzer}" />
+        <KeyBinding Key="D4" Modifiers="Control" Command="{Binding NavigateCommand}" CommandParameter="{x:Static models:NavigationPage.RealtimeProtection}" />
+        <KeyBinding Key="D5" Modifiers="Control" Command="{Binding NavigateCommand}" CommandParameter="{x:Static models:NavigationPage.Quarantine}" />
+        <KeyBinding Key="D6" Modifiers="Control" Command="{Binding NavigateCommand}" CommandParameter="{x:Static models:NavigationPage.ActivityHistory}" />
+        <KeyBinding Key="D7" Modifiers="Control" Command="{Binding NavigateCommand}" CommandParameter="{x:Static models:NavigationPage.Updates}" />
+        <KeyBinding Key="D8" Modifiers="Control" Command="{Binding NavigateCommand}" CommandParameter="{x:Static models:NavigationPage.Settings}" />
+        <KeyBinding Key="Q" Modifiers="Control" Command="{Binding TriggerQuickScanCommand}" />
+        <KeyBinding Key="P" Modifiers="Control" Command="{Binding OpenReportPreviewCommand}" />
+        <KeyBinding Key="F5" Command="{Binding RefreshAllCommand}" />
+        <KeyBinding Key="F1" Command="{Binding OpenHelpCommand}" />
+        <KeyBinding Key="Escape" Command="{Binding CloseActiveModalCommand}" />
+    </Window.InputBindings>
+
     <Window.Resources>
         <DataTemplate DataType="{x:Type vm:DashboardViewModel}">
             <views:DashboardView />
@@ -205,7 +221,7 @@
                                 <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
                                     <TextBlock Text="Kryvnix" FontSize="17" FontWeight="Bold" Foreground="#F8FAFC" LineHeight="18" />
                                     <TextBlock Text="Antivirus" FontSize="16" FontWeight="Bold" Foreground="#E2E8F0" LineHeight="18" Margin="0,-2,0,0" />
-                                    <TextBlock Text="v2.0.0" FontSize="11" Foreground="#64748B" Margin="0,2,0,0" />
+                                    <TextBlock Text="v3.0.0" FontSize="11" Foreground="#64748B" Margin="0,2,0,0" />
                                 </StackPanel>
 
                                 <Button Grid.Column="2"
@@ -496,6 +512,7 @@
                 <Grid.RowDefinitions>
                     <RowDefinition Height="64" />
                     <RowDefinition Height="*" />
+                    <RowDefinition Height="28" />
                 </Grid.RowDefinitions>
 
                 <!-- Custom Windows 11 Top Title Bar -->
@@ -529,6 +546,24 @@
                     <!-- Top-Right Utilities + Caption Controls -->
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center"
                                 shell:WindowChrome.IsHitTestVisibleInChrome="True">
+
+                        <!-- Report Preview & Print (Ctrl+P) -->
+                        <Button Content="Báo cáo &amp; In"
+                                Command="{Binding OpenReportPreviewCommand}"
+                                Style="{StaticResource KryvnixSecondaryButton}"
+                                Padding="11,7"
+                                FontSize="12"
+                                Margin="0,0,8,0"
+                                ToolTip="Xem trước, xuất HTML &amp; in Báo cáo thống kê (Ctrl+P)" />
+
+                        <!-- Help (F1) -->
+                        <Button Content="Trợ giúp"
+                                Command="{Binding OpenHelpCommand}"
+                                Style="{StaticResource KryvnixSecondaryButton}"
+                                Padding="10,7"
+                                FontSize="12"
+                                Margin="0,0,10,0"
+                                ToolTip="Mở Hướng dẫn sử dụng &amp; Phím tắt (F1)" />
 
                         <!-- Notification Bell with Unread Badge -->
                         <Button x:Name="NotificationBtn"
@@ -613,8 +648,49 @@
 
                 <!-- Active Page View Content -->
                 <ContentControl Grid.Row="1"
-                                Margin="22,2,22,14"
+                                Margin="22,2,22,10"
                                 Content="{Binding CurrentViewModel}" />
+
+                <!-- Bottom StatusBar with DispatcherTimer System Clock (Chương 4.7 / Lab 06) -->
+                <StatusBar Grid.Row="2"
+                           Background="#0E1622"
+                           Foreground="#94A3B8"
+                           BorderBrush="#1C293B"
+                           BorderThickness="0,1,0,0"
+                           Padding="14,0">
+                    <StatusBar.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                            </Grid>
+                        </ItemsPanelTemplate>
+                    </StatusBar.ItemsPanel>
+
+                    <StatusBarItem Grid.Column="0">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Ellipse Width="7" Height="7" Fill="{Binding SidebarStatusAccentHex, Converter={StaticResource HexToBrush}}" Margin="0,0,6,0" />
+                            <TextBlock Text="{Binding EngineModeLabel}" FontSize="11.5" Foreground="#CBD5E1" />
+                        </StackPanel>
+                    </StatusBarItem>
+
+                    <StatusBarItem Grid.Column="1" Margin="14,0,0,0">
+                        <TextBlock Text="{Binding DatabaseVersionLabel, StringFormat='CSDL EF Core: {0}'}" FontSize="11.5" Foreground="#7D91A8" />
+                    </StatusBarItem>
+
+                    <StatusBarItem Grid.Column="2" Margin="14,0,0,0">
+                        <TextBlock Text="{Binding PendingSyncCount, StringFormat='Hàng đợi đồng bộ: {0}'}" FontSize="11.5" Foreground="#7D91A8" />
+                    </StatusBarItem>
+
+                    <StatusBarItem Grid.Column="4">
+                        <TextBlock x:Name="StatusClockText" FontSize="11.5" Foreground="#94A3B8" FontWeight="Medium" />
+                    </StatusBarItem>
+                </StatusBar>
 
                 <!-- Notifications Popover -->
                 <Popup PlacementTarget="{Binding ElementName=NotificationBtn}"
@@ -724,6 +800,11 @@
                             <Button Content="Mở Cài đặt hệ thống"
                                     Command="{Binding NavigateCommand}"
                                     CommandParameter="{x:Static models:NavigationPage.Settings}"
+                                    Style="{StaticResource KryvnixSecondaryButton}"
+                                    HorizontalContentAlignment="Left"
+                                    Margin="0,0,0,8" />
+                            <Button Content="Giới thiệu phần mềm (About)"
+                                    Command="{Binding OpenAboutCommand}"
                                     Style="{StaticResource KryvnixSecondaryButton}"
                                     HorizontalContentAlignment="Left"
                                     Margin="0,0,0,8" />

@@ -124,16 +124,6 @@ public sealed partial class AuthService : IAuthService
             CreatedAt = now
         }, ct);
 
-        await _db.EnqueueSyncPayloadAsync("/auth/register", JsonSerializer.Serialize(new
-        {
-            userId = user.Id,
-            username = user.Username,
-            email = user.Email,
-            fullName = user.FullName,
-            role = user.Role,
-            createdAt = user.CreatedAt
-        }), ct);
-
         CurrentUserChanged?.Invoke(this, CurrentUser);
         return AuthResult.Ok(user, $"Chào mừng {user.FullName}! Tài khoản đã được đăng ký thành công.");
     }

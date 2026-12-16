@@ -3,6 +3,8 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Threading;
+using KryvnixAntivirus.Desktop.Data;
 using KryvnixAntivirus.Desktop.Services;
 using KryvnixAntivirus.Desktop.ViewModels;
 
@@ -12,7 +14,11 @@ public partial class MainWindow : Window
 {
     private readonly IAppStateService _appState;
     private readonly ISystemTrayService _tray;
+    private readonly ILocalDatabaseService _db;
+    private readonly SecurityReportBuilder _reportBuilder;
+    private readonly DispatcherTimer _clockTimer;
     private bool _notifiedTrayHint;
+    private bool _allowExitWithoutPrompt;
 
     private const int WmGetMinMaxInfo = 0x0024;
     private const uint MonitorDefaultToNearest = 0x00000002;
@@ -48,16 +54,66 @@ public partial class MainWindow : Window
     [DllImport("user32.dll")]
     private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO lpmi);
 
-    public MainWindow(IAppStateService appState, ISystemTrayService tray)
+    public MainWindow(
+        IAppStateService appState,
+        ISystemTrayService tray,
+        ILocalDatabaseService db,
+        SecurityReportBuilder reportBuilder)
     {
         InitializeComponent();
         _appState = appState;
         _tray = tray;
+        _db = db;
+        _reportBuilder = reportBuilder;
 
         StateChanged += OnWindowStateChanged;
         DataContextChanged += OnDataContextChanged;
         Loaded += OnWindowLoaded;
+        Closing += OnWindowClosing;
         SourceInitialized += OnSourceInitialized;
+
+        // Live system clock in StatusBar via DispatcherTimer (Chương 3.21 / Lab 06)
+        _clockTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        _clockTimer.Tick += (_, _) => UpdateStatusClock();
+        _clockTimer.Start();
+        UpdateStatusClock();
+    }
+
+    private void UpdateStatusClock()
+    {
+        StatusClockText.Text = DateTime.Now.ToString("dd/MM/yyyy  •  HH:mm:ss");
+    }
+
+    private void OnWindowClosing(object? sender, CancelEventArgs e)
+    {
+        if (_allowExitWithoutPrompt) return;
+
+        if (DataContext is MainViewModel vm && vm.ScanVm.IsScanning)
+        {
+            var confirm = MessageBox.Show(
+                "Quá trình quét virus đang chạy. Bạn có chắc muốn dừng và đóng Kryvnix Antivirus không?",
+                "Xác nhận thoát ứng dụng",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question);
+            if (confirm != MessageBoxResult.Yes)
+            {
+                e.Cancel = true;
+                return;
+            }
+        }
+        else if (!_appState.CurrentSettings.MinimizeToTrayOnClose)
+        {
+            var confirm = MessageBox.Show(
+                "Bạn có chắc muốn thoát hoàn toàn Kryvnix Antivirus không?",
+                "Xác nhận thoát",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question);
+            if (confirm != MessageBoxResult.Yes)
+            {
+                e.Cancel = true;
+                return;
+            }
+        }
     }
 
     private void OnSourceInitialized(object? sender, EventArgs e)
@@ -114,15 +170,43 @@ public partial class MainWindow : Window
 
     private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
-        if (e.OldValue is INotifyPropertyChanged oldNpc)
+        if (e.OldValue is MainViewModel oldVm)
         {
-            oldNpc.PropertyChanged -= OnViewModelPropertyChanged;
+            oldVm.PropertyChanged -= OnViewModelPropertyChanged;
+            oldVm.OpenReportPreviewRequested -= OnOpenReportPreviewRequested;
+            oldVm.OpenHelpRequested -= OnOpenHelpRequested;
+            oldVm.OpenAboutRequested -= OnOpenAboutRequested;
         }
-        if (e.NewValue is INotifyPropertyChanged newNpc)
+        if (e.NewValue is MainViewModel newVm)
         {
-            newNpc.PropertyChanged += OnViewModelPropertyChanged;
+            newVm.PropertyChanged += OnViewModelPropertyChanged;
+            newVm.OpenReportPreviewRequested += OnOpenReportPreviewRequested;
+            newVm.OpenHelpRequested += OnOpenHelpRequested;
+            newVm.OpenAboutRequested += OnOpenAboutRequested;
             UpdateHeaderIcon();
         }
+    }
+
+    private void OnOpenReportPreviewRequested(object? sender, EventArgs e)
+    {
+        var peReport = (DataContext as MainViewModel)?.PeAnalyzerVm.Report;
+        var win = new ReportPreviewWindow(_reportBuilder, SecurityReportKind.ExecutiveSummary, peReport)
+        {
+            Owner = this
+        };
+        win.ShowDialog();
+    }
+
+    private void OnOpenHelpRequested(object? sender, EventArgs e)
+    {
+        var win = new HelpWindow { Owner = this };
+        win.ShowDialog();
+    }
+
+    private void OnOpenAboutRequested(object? sender, EventArgs e)
+    {
+        var win = new AboutWindow(_db.DatabasePath) { Owner = this };
+        win.ShowDialog();
     }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -172,6 +256,14 @@ public partial class MainWindow : Window
         }
         else
         {
+            var confirm = MessageBox.Show(
+                "Bạn có chắc muốn thoát hoàn toàn Kryvnix Antivirus không?",
+                "Xác nhận thoát",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question);
+            if (confirm != MessageBoxResult.Yes) return;
+            _allowExitWithoutPrompt = true;
+            _clockTimer.Stop();
             ((App)Application.Current).ExitApplication();
         }
     }
@@ -184,6 +276,14 @@ public partial class MainWindow : Window
 
     private void ExitAppMenu_Click(object sender, RoutedEventArgs e)
     {
+        var confirm = MessageBox.Show(
+            "Bạn có chắc muốn thoát hoàn toàn Kryvnix Antivirus không?",
+            "Xác nhận thoát",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question);
+        if (confirm != MessageBoxResult.Yes) return;
+        _allowExitWithoutPrompt = true;
+        _clockTimer.Stop();
         ((App)Application.Current).ExitApplication();
     }
 

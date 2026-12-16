@@ -53,6 +53,12 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private bool _isAuthenticated;
     [ObservableProperty] private string _deviceId = string.Empty;
     [ObservableProperty] private string _engineModeLabel = string.Empty;
+    [ObservableProperty] private string _databaseVersionLabel = "v2025.01.15";
+    [ObservableProperty] private int _pendingSyncCount;
+
+    public event EventHandler? OpenReportPreviewRequested;
+    public event EventHandler? OpenHelpRequested;
+    public event EventHandler? OpenAboutRequested;
 
     public ObservableCollection<ActivityEvent> RecentNotifications { get; } = [];
 
@@ -254,6 +260,53 @@ public partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private void OpenReportPreview()
+    {
+        IsAccountMenuOpen = false;
+        OpenReportPreviewRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    [RelayCommand]
+    private void OpenHelp()
+    {
+        IsAccountMenuOpen = false;
+        OpenHelpRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    [RelayCommand]
+    private void OpenAbout()
+    {
+        IsAccountMenuOpen = false;
+        OpenAboutRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    [RelayCommand]
+    private async Task RefreshAllAsync()
+    {
+        await _appState.RefreshGlobalStateAsync();
+        switch (CurrentPage)
+        {
+            case NavigationPage.Dashboard: await DashboardVm.LoadAsync(); break;
+            case NavigationPage.RealtimeProtection: await RealtimeVm.LoadAsync(); break;
+            case NavigationPage.Quarantine: await QuarantineVm.LoadAsync(); break;
+            case NavigationPage.ActivityHistory: await HistoryVm.LoadAsync(); break;
+            case NavigationPage.Updates: await UpdatesVm.LoadAsync(); break;
+            case NavigationPage.Settings: await SettingsVm.LoadAsync(); break;
+        }
+    }
+
+    [RelayCommand]
+    private void TriggerQuickScan() => _appState.RequestScanLaunch(ScanMode.Quick);
+
+    [RelayCommand]
+    private void CloseActiveModal()
+    {
+        if (AuthVm.IsOpen) AuthVm.IsOpen = false;
+        IsNotificationsOpen = false;
+        IsAccountMenuOpen = false;
+    }
+
+    [RelayCommand]
     private void ToggleSidebar()
     {
         IsSidebarCollapsed = !IsSidebarCollapsed;
@@ -304,6 +357,8 @@ public partial class MainViewModel : ObservableObject
         UnreadNotificationsCount = _appState.UnreadNotificationsCount;
         DeviceId = _appState.CurrentSettings.DeviceId;
         EngineModeLabel = _appState.EngineStatus.EngineModeLabel;
+        DatabaseVersionLabel = _appState.CurrentSettings.DatabaseVersion;
+        PendingSyncCount = await _db.GetPendingSyncCountAsync();
 
         (SidebarStatusTitle, SidebarStatusAccentHex) = state switch
         {

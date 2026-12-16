@@ -1,13 +1,15 @@
+using System.ComponentModel.DataAnnotations;
 using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using KryvnixAntivirus.Desktop.Data;
 using KryvnixAntivirus.Desktop.Models;
 using KryvnixAntivirus.Desktop.Services;
+using Microsoft.Win32;
 
 namespace KryvnixAntivirus.Desktop.ViewModels;
 
-public partial class SettingsViewModel : ObservableObject
+public partial class SettingsViewModel : ObservableValidator
 {
     private readonly ILocalDatabaseService _db;
     private readonly IEngineIpcClient _ipc;
@@ -29,13 +31,28 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private bool _minimizeToTrayOnClose = true;
     [ObservableProperty] private bool _showDesktopNotifications = true;
     [ObservableProperty] private int _scanThreadCount = 4;
-    [ObservableProperty] private int _maxFileSizeMb = 100;
+
+    [ObservableProperty]
+    [NotifyDataErrorInfo]
+    [Range(1, 2048, ErrorMessage = "Kích thước tệp tối đa phải từ 1 đến 2048 MB.")]
+    private int _maxFileSizeMb = 100;
+
     [ObservableProperty] private bool _scanArchives = true;
     [ObservableProperty] private int _heuristicThreshold = 65;
     [ObservableProperty] private string _defaultThreatAction = "Ask";
     [ObservableProperty] private bool _useNativeServiceWhenAvailable = true;
-    [ObservableProperty] private string _namedPipeName = "KryvnixAntivirusPipe";
-    [ObservableProperty] private string _backendApiBaseUrl = "http://localhost:8080/api/v1";
+
+    [ObservableProperty]
+    [NotifyDataErrorInfo]
+    [Required(ErrorMessage = "Tên Named Pipe không được để trống.")]
+    [RegularExpression(@"^[a-zA-Z0-9._-]{3,64}$", ErrorMessage = "Tên Named Pipe chỉ gồm chữ, số, ., _, - (3–64 ký tự).")]
+    private string _namedPipeName = "KryvnixAntivirusPipe";
+
+    [ObservableProperty]
+    [NotifyDataErrorInfo]
+    [Required(ErrorMessage = "URL Backend API không được để trống.")]
+    [CustomValidation(typeof(SettingsViewModel), nameof(ValidateBackendUrl))]
+    private string _backendApiBaseUrl = "http://localhost:8080/api/v1";
     [ObservableProperty] private string _deviceId = string.Empty;
     [ObservableProperty] private bool _simulateServiceUnavailable;
 
@@ -128,9 +145,27 @@ public partial class SettingsViewModel : ObservableObject
         PendingSyncCount = await _db.GetPendingSyncCountAsync();
     }
 
+    public static ValidationResult? ValidateBackendUrl(string? value, ValidationContext _)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return new ValidationResult("URL Backend API không được để trống.");
+        if (Uri.TryCreate(value.Trim(), UriKind.Absolute, out var uri) &&
+            (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
+        {
+            return ValidationResult.Success;
+        }
+        return new ValidationResult("Địa chỉ API phải bắt đầu bằng http:// hoặc https:// hợp lệ.");
+    }
+
     [RelayCommand]
     private async Task SaveSettingsAsync()
     {
+        ValidateAllProperties();
+        if (HasErrors)
+        {
+            StatusMessage = "Cấu hình có lỗi nhập liệu (vui lòng kiểm tra các ô đánh dấu đỏ).";
+            return;
+        }
+
         var existing = await _db.LoadSettingsAsync();
         existing.MinimizeToTrayOnClose = MinimizeToTrayOnClose;
         existing.ShowDesktopNotifications = ShowDesktopNotifications;
@@ -183,6 +218,82 @@ public partial class SettingsViewModel : ObservableObject
         StatusMessage = ok
             ? $"Đã gửi Device Heartbeat tới {BackendApiBaseUrl} thành công."
             : $"Backend API ngoại tuyến — payload đã lưu vào Offline Sync Queue ({PendingSyncCount} mục chờ đồng bộ).";
+    }
+
+    [RelayCommand]
+    private async Task ExportXmlConfigAsync()
+    {
+        var dlg = new SaveFileDialog
+        {
+            Title = "Xuất cấu hình & danh sách loại trừ sang XML",
+            FileName = $"kryvnix_config_{DateTime.Now:yyyyMMdd_HHmm}.xml",
+            Filter = "XML Configuration (*.xml)|*.xml"
+        };
+        if (dlg.ShowDialog() != true) return;
+
+        try
+        {
+            var settings = await _db.LoadSettingsAsync();
+            var exclusions = await _db.GetExclusionsAsync();
+            XmlConfigSerializer.SaveToFile(dlg.FileName, settings, exclusions);
+            StatusMessage = $"Đã xuất cấu hình XML ({exclusions.Count} mục loại trừ) tới {dlg.FileName}.";
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Lỗi xuất XML: {ex.Message}";
+        }
+    }
+
+    [RelayCommand]
+    private async Task ImportXmlConfigAsync()
+    {
+        var dlg = new OpenFileDialog
+        {
+            Title = "Nhập cấu hình & danh sách loại trừ từ XML",
+            Filter = "XML Configuration (*.xml)|*.xml"
+        };
+        if (dlg.ShowDialog() != true) return;
+
+        try
+        {
+            var bundle = XmlConfigSerializer.LoadFromFile(dlg.FileName);
+            var existing = await _db.LoadSettingsAsync();
+            existing.MinimizeToTrayOnClose = bundle.Settings.MinimizeToTrayOnClose;
+            existing.ShowDesktopNotifications = bundle.Settings.ShowDesktopNotifications;
+            existing.ScanThreadCount = Math.Clamp(bundle.Settings.ScanThreadCount, 1, MaxThreadCount);
+            existing.MaxFileSizeMb = Math.Clamp(bundle.Settings.MaxFileSizeMb, 1, 2048);
+            existing.ScanArchives = bundle.Settings.ScanArchives;
+            existing.HeuristicThreshold = Math.Clamp(bundle.Settings.HeuristicThreshold, 40, 95);
+            existing.DefaultThreatAction = bundle.Settings.DefaultThreatAction;
+            existing.UseNativeServiceWhenAvailable = bundle.Settings.UseNativeServiceWhenAvailable;
+            if (!string.IsNullOrWhiteSpace(bundle.Settings.NamedPipeName))
+                existing.NamedPipeName = bundle.Settings.NamedPipeName.Trim();
+            if (Uri.TryCreate(bundle.Settings.BackendApiBaseUrl, UriKind.Absolute, out _))
+                existing.BackendApiBaseUrl = bundle.Settings.BackendApiBaseUrl.Trim();
+            existing.AutoUpdateIntervalHours = Math.Clamp(bundle.Settings.AutoUpdateIntervalHours, 1, 168);
+            existing.EnableAiPeClassifier = bundle.Settings.EnableAiPeClassifier;
+            existing.EnableTamperProtection = bundle.Settings.EnableTamperProtection;
+
+            await _db.SaveSettingsAsync(existing);
+            foreach (var ex in bundle.Exclusions)
+            {
+                if (string.IsNullOrWhiteSpace(ex.Value)) continue;
+                await _db.AddExclusionAsync(new ExclusionItem
+                {
+                    ExclusionType = string.IsNullOrWhiteSpace(ex.ExclusionType) ? "Folder" : ex.ExclusionType,
+                    Value = ex.Value.Trim(),
+                    Reason = ex.Reason ?? string.Empty
+                });
+            }
+
+            await LoadAsync();
+            await _appState.RefreshGlobalStateAsync();
+            StatusMessage = $"Đã nhập thành công cấu hình XML (+{bundle.Exclusions.Count} mục loại trừ).";
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Lỗi nhập XML: {ex.Message}";
+        }
     }
 
     [RelayCommand]

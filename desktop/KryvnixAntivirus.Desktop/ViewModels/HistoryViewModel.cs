@@ -20,10 +20,17 @@ public partial class HistoryViewModel : ObservableObject
     [ObservableProperty] private string _searchQuery = string.Empty;
     [ObservableProperty] private string _selectedFilterKey = "All";
     [ObservableProperty] private int _selectedTimeRangeIndex = 3; // All time
+    [ObservableProperty] private DateTime? _fromDate;
+    [ObservableProperty] private DateTime? _toDate;
+    [ObservableProperty] private bool _isTableView;
+    [ObservableProperty] private ActivityEvent? _selectedEvent;
     [ObservableProperty] private string _statusMessage = string.Empty;
 
     public ObservableCollection<ActivityEvent> Events { get; } = [];
     public List<string> TimeRangeOptions { get; } = ["Hôm nay", "7 ngày qua", "30 ngày qua", "Tất cả"];
+
+    public bool HasCustomDateRange => FromDate.HasValue || ToDate.HasValue;
+    public string ViewModeButtonLabel => IsTableView ? "Xem dạng Timeline" : "Xem dạng Bảng (DataGrid)";
 
     public HistoryViewModel(ILocalDatabaseService db, IAppStateService appState)
     {
@@ -33,6 +40,27 @@ public partial class HistoryViewModel : ObservableObject
 
     partial void OnSearchQueryChanged(string value) => _ = LoadAsync();
     partial void OnSelectedTimeRangeIndexChanged(int value) => _ = LoadAsync();
+    partial void OnFromDateChanged(DateTime? value)
+    {
+        OnPropertyChanged(nameof(HasCustomDateRange));
+        _ = LoadAsync();
+    }
+    partial void OnToDateChanged(DateTime? value)
+    {
+        OnPropertyChanged(nameof(HasCustomDateRange));
+        _ = LoadAsync();
+    }
+    partial void OnIsTableViewChanged(bool value) => OnPropertyChanged(nameof(ViewModeButtonLabel));
+
+    [RelayCommand]
+    private void ToggleViewMode() => IsTableView = !IsTableView;
+
+    [RelayCommand]
+    private void ClearDateFilter()
+    {
+        FromDate = null;
+        ToDate = null;
+    }
 
     [RelayCommand]
     private async Task SetFilterAsync(string filterKey)
@@ -54,17 +82,39 @@ public partial class HistoryViewModel : ObservableObject
             _ => null
         };
 
-        var range = SelectedTimeRangeIndex switch
+        List<ActivityEvent> list;
+        if (HasCustomDateRange)
         {
-            0 => TimeRangeFilter.Today,
-            1 => TimeRangeFilter.Last7Days,
-            2 => TimeRangeFilter.Last30Days,
-            _ => TimeRangeFilter.AllTime
-        };
+            // Uses EF Core (LINQ to Entities) custom date-range query
+            list = await _db.GetActivityEventsByDateRangeAsync(FromDate, ToDate, typeFilter, SearchQuery, 300);
+        }
+        else
+        {
+            var range = SelectedTimeRangeIndex switch
+            {
+                0 => TimeRangeFilter.Today,
+                1 => TimeRangeFilter.Last7Days,
+                2 => TimeRangeFilter.Last30Days,
+                _ => TimeRangeFilter.AllTime
+            };
+            list = await _db.GetActivityEventsAsync(250, typeFilter, range, SearchQuery);
+        }
 
-        var list = await _db.GetActivityEventsAsync(250, typeFilter, range, SearchQuery);
         Events.Clear();
         foreach (var ev in list) Events.Add(ev);
+    }
+
+    [RelayCommand]
+    private void CopyEventDetails(ActivityEvent? ev)
+    {
+        var target = ev ?? SelectedEvent;
+        if (target is null) return;
+        try
+        {
+            Clipboard.SetText($"[{target.CreatedAt:yyyy-MM-dd HH:mm:ss}] [{target.EventType}] [{target.Severity}] {target.Title} — {target.Description}");
+            StatusMessage = "Đã sao chép chi tiết sự kiện vào Clipboard.";
+        }
+        catch { /* clipboard busy */ }
     }
 
     [RelayCommand]
