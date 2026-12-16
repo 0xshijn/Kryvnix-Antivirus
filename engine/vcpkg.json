@@ -1,7 +1,7 @@
 {
   "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
   "name": "kryvnix-engine",
-  "version-string": "1.0.0",
+  "version": "1.0.0",
   "dependencies": [
     "sqlite3",
     "openssl",
