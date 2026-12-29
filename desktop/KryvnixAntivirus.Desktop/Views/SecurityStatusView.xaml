@@ -1,0 +1,231 @@
+<UserControl x:Class="KryvnixAntivirus.Desktop.Views.SecurityStatusView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Border Height="164"
+            CornerRadius="16"
+            BorderBrush="{Binding HeroBorderHex, Converter={StaticResource HexToBrush}}"
+            BorderThickness="1"
+            ClipToBounds="True">
+        <Border.Background>
+            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                <GradientStop Color="#0D1C2B" Offset="0.0" />
+                <GradientStop Color="#0C2A27" Offset="0.52" />
+                <GradientStop Color="#103A2D" Offset="1.0" />
+            </LinearGradientBrush>
+        </Border.Background>
+        <Grid>
+            <!-- Reactive state tint overlay for Warning / Danger / Disabled / Unavailable states -->
+            <Border Opacity="0.92" CornerRadius="15">
+                <Border.Background>
+                    <LinearGradientBrush StartPoint="0,0.1" EndPoint="1,0.9">
+                        <GradientStop Color="{Binding HeroBgStartHex, Converter={StaticResource HexToColor}}" Offset="0.0" />
+                        <GradientStop Color="{Binding HeroBgMidHex, Converter={StaticResource HexToColor}}" Offset="0.55" />
+                        <GradientStop Color="{Binding HeroBgEndHex, Converter={StaticResource HexToColor}}" Offset="1.0" />
+                    </LinearGradientBrush>
+                </Border.Background>
+            </Border>
+
+            <!-- Decorative Curved Abstract Waves & Ambient Glow -->
+            <Grid IsHitTestVisible="False" ClipToBounds="True">
+                <!-- Ambient radial glow behind shield -->
+                <Ellipse Width="290" Height="230" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="-20,10,0,0" Opacity="0.34">
+                    <Ellipse.Fill>
+                        <RadialGradientBrush>
+                            <GradientStop Color="{Binding HeroAccentHex, Converter={StaticResource HexToColor}}" Offset="0.0" />
+                            <GradientStop Color="Transparent" Offset="1.0" />
+                        </RadialGradientBrush>
+                    </Ellipse.Fill>
+                </Ellipse>
+
+                <!-- Ambient radial glow on right behind Windows emblem -->
+                <Ellipse Width="340" Height="220" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,20,-40,0" Opacity="0.22">
+                    <Ellipse.Fill>
+                        <RadialGradientBrush>
+                            <GradientStop Color="{Binding HeroAccentHex, Converter={StaticResource HexToColor}}" Offset="0.0" />
+                            <GradientStop Color="Transparent" Offset="1.0" />
+                        </RadialGradientBrush>
+                    </Ellipse.Fill>
+                </Ellipse>
+
+                <!-- Sweeping luminous curved waves -->
+                <Viewbox Stretch="Fill" VerticalAlignment="Bottom" Height="155" Opacity="0.55">
+                    <Canvas Width="1160" Height="155">
+                        <Path Data="M -10,130 C 160,150 380,155 580,95 C 760,40 940,18 1170,58 L 1170,160 L -10,160 Z" Opacity="0.22">
+                            <Path.Fill>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                    <GradientStop Color="Transparent" Offset="0" />
+                                    <GradientStop Color="{Binding HeroAccentHex, Converter={StaticResource HexToColor}}" Offset="0.62" />
+                                    <GradientStop Color="#14B8A6" Offset="1" />
+                                </LinearGradientBrush>
+                            </Path.Fill>
+                        </Path>
+                        <Path StrokeThickness="2.8" Data="M 480,158 C 660,122 800,45 1170,22">
+                            <Path.Stroke>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                    <GradientStop Color="Transparent" Offset="0" />
+                                    <GradientStop Color="{Binding HeroAccentHex, Converter={StaticResource HexToColor}}" Offset="0.45" />
+                                    <GradientStop Color="#5EEAD4" Offset="0.82" />
+                                    <GradientStop Color="Transparent" Offset="1" />
+                                </LinearGradientBrush>
+                            </Path.Stroke>
+                        </Path>
+                        <Path StrokeThickness="1.6" Opacity="0.55" Data="M 540,160 C 710,134 860,65 1170,48">
+                            <Path.Stroke>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                    <GradientStop Color="Transparent" Offset="0" />
+                                    <GradientStop Color="{Binding HeroAccentHex, Converter={StaticResource HexToColor}}" Offset="0.5" />
+                                    <GradientStop Color="Transparent" Offset="1" />
+                                </LinearGradientBrush>
+                            </Path.Stroke>
+                        </Path>
+                    </Canvas>
+                </Viewbox>
+
+                <!-- Subtle Perspective Windows 4-Pane Logo on the Right -->
+                <Viewbox Width="138" Height="124" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,4,48,0" Opacity="0.62">
+                    <Canvas Width="140" Height="126">
+                        <!-- Top-Left Pane -->
+                        <Path Data="M16,28 L66,20 L66,61 L16,61 Z">
+                            <Path.Fill>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                    <GradientStop Color="#38D989" Offset="0" />
+                                    <GradientStop Color="#115E59" Offset="1" />
+                                </LinearGradientBrush>
+                            </Path.Fill>
+                        </Path>
+                        <!-- Top-Right Pane -->
+                        <Path Data="M72,19 L128,10 L128,61 L72,61 Z">
+                            <Path.Fill>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                    <GradientStop Color="#4ADE80" Offset="0" />
+                                    <GradientStop Color="#0F766E" Offset="1" />
+                                </LinearGradientBrush>
+                            </Path.Fill>
+                        </Path>
+                        <!-- Bottom-Left Pane -->
+                        <Path Data="M16,67 L66,67 L66,108 L16,100 Z">
+                            <Path.Fill>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                    <GradientStop Color="#22C55E" Offset="0" />
+                                    <GradientStop Color="#0D4F4B" Offset="1" />
+                                </LinearGradientBrush>
+                            </Path.Fill>
+                        </Path>
+                        <!-- Bottom-Right Pane -->
+                        <Path Data="M72,67 L128,67 L128,118 L72,109 Z">
+                            <Path.Fill>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                    <GradientStop Color="#34D399" Offset="0" />
+                                    <GradientStop Color="#0B463F" Offset="1" />
+                                </LinearGradientBrush>
+                            </Path.Fill>
+                        </Path>
+                    </Canvas>
+                </Viewbox>
+            </Grid>
+
+            <!-- Foreground Hero Layout -->
+            <Grid Margin="34,10,30,10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="170" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <!-- Large 3D-Styled Glowing Shield Illustration -->
+                <Grid Grid.Column="0" HorizontalAlignment="Center" VerticalAlignment="Center" Width="136" Height="136">
+                    <!-- Concentric base glow rings -->
+                    <Ellipse Width="126" Height="24" VerticalAlignment="Bottom" Margin="0,0,0,4" Opacity="0.32"
+                             Stroke="{Binding HeroAccentHex, Converter={StaticResource HexToBrush}}" StrokeThickness="1.5" />
+                    <Ellipse Width="88" Height="16" VerticalAlignment="Bottom" Margin="0,0,0,9" Opacity="0.55"
+                             Stroke="{Binding HeroAccentHex, Converter={StaticResource HexToBrush}}" StrokeThickness="1.2" />
+
+                    <Viewbox Width="100" Height="114" VerticalAlignment="Center" Margin="0,-6,0,0">
+                        <Canvas Width="110" Height="126">
+                            <!-- Outer luminous rim -->
+                            <Path Data="M55,6 L100,24 L97,62 C96,89 79,108 55,119 C31,108 14,89 13,62 L10,24 Z">
+                                <Path.Fill>
+                                    <LinearGradientBrush StartPoint="0.1,0" EndPoint="0.9,1">
+                                        <GradientStop Color="#9BF6C0" Offset="0.0" />
+                                        <GradientStop Color="{Binding HeroAccentHex, Converter={StaticResource HexToColor}}" Offset="0.45" />
+                                        <GradientStop Color="#0D5C34" Offset="1.0" />
+                                    </LinearGradientBrush>
+                                </Path.Fill>
+                                <Path.Effect>
+                                    <DropShadowEffect Color="{Binding HeroAccentHex, Converter={StaticResource HexToColor}}" BlurRadius="26" ShadowDepth="0" Opacity="0.65" />
+                                </Path.Effect>
+                            </Path>
+
+                            <!-- Inner sculpted surface -->
+                            <Path Data="M55,13 L93,28.5 L90.5,61 C89.6,84.5 75,101 55,110.5 C35,101 20.4,84.5 19.5,61 L17,28.5 Z">
+                                <Path.Fill>
+                                    <LinearGradientBrush StartPoint="0.2,0" EndPoint="0.85,1">
+                                        <GradientStop Color="{Binding HeroAccentHex, Converter={StaticResource HexToColor}}" Offset="0.0" />
+                                        <GradientStop Color="#12683B" Offset="0.72" />
+                                        <GradientStop Color="#0B3B28" Offset="1.0" />
+                                    </LinearGradientBrush>
+                                </Path.Fill>
+                            </Path>
+
+                            <!-- Glossy left highlight -->
+                            <Path Data="M55,13 L17,28.5 L19.5,61 C20.4,84.5 35,101 55,110.5 Z" Opacity="0.18" Fill="#FFFFFF" />
+
+                            <!-- Bold Checkmark (Protected) -->
+                            <Path Data="M35,61 L49,75 L77,45"
+                                  Stroke="#FFFFFF"
+                                  StrokeThickness="8.5"
+                                  StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round"
+                                  StrokeLineJoin="Round"
+                                  Visibility="{Binding IsHeroHealthy, Converter={StaticResource BoolToVis}}" />
+
+                            <!-- Bold Exclamation (Warning / Threat / Disabled / Offline) -->
+                            <Path Data="M55,38 L55,69 M55,83 L55,85"
+                                  Stroke="#FFFFFF"
+                                  StrokeThickness="9"
+                                  StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round"
+                                  Visibility="{Binding IsHeroHealthy, Converter={StaticResource InverseBoolToVis}}" />
+                        </Canvas>
+                    </Viewbox>
+                </Grid>
+
+                <!-- Hero Status Text & Engine Telemetry Lines -->
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="18,0,0,0">
+                    <TextBlock Text="{Binding HeroTitle}" Style="{StaticResource HeroTitleStyle}" FontSize="26" />
+                    <TextBlock Text="{Binding HeroSubtitle}"
+                               FontSize="13.5"
+                               Foreground="#C2D3E3"
+                               Margin="0,2,0,8" />
+
+                    <!-- Bullet 1: Real-time protection -->
+                    <StackPanel Orientation="Horizontal" Margin="0,1.5">
+                        <Border Width="15" Height="15" CornerRadius="7.5" Background="{Binding HeroAccentHex, Converter={StaticResource HexToBrush}}" Margin="0,0,8,0">
+                            <Path Data="{StaticResource IconCheck}" Fill="#061810" Width="9" Height="9" Stretch="Uniform" />
+                        </Border>
+                        <TextBlock Text="Bảo vệ thời gian thực: " FontSize="12.5" Foreground="#B5C7D8" />
+                        <TextBlock Text="{Binding HeroRealtimeText}" FontSize="12.5" FontWeight="SemiBold" Foreground="#F8FAFC" />
+                    </StackPanel>
+
+                    <!-- Bullet 2: Malware database version -->
+                    <StackPanel Orientation="Horizontal" Margin="0,2.5,0,1.5">
+                        <Border Width="15" Height="15" CornerRadius="7.5" Background="{Binding HeroAccentHex, Converter={StaticResource HexToBrush}}" Margin="0,0,8,0">
+                            <Path Data="{StaticResource IconCheck}" Fill="#061810" Width="9" Height="9" Stretch="Uniform" />
+                        </Border>
+                        <TextBlock Text="Cơ sở dữ liệu mã độc: " FontSize="12.5" Foreground="#B5C7D8" />
+                        <TextBlock Text="{Binding DatabaseVersion}" FontSize="12.5" FontWeight="SemiBold" Foreground="#F8FAFC" />
+                    </StackPanel>
+
+                    <!-- Bullet 3: Last scan timestamp -->
+                    <StackPanel Orientation="Horizontal" Margin="0,2.5,0,0">
+                        <Border Width="15" Height="15" CornerRadius="7.5" Background="{Binding HeroAccentHex, Converter={StaticResource HexToBrush}}" Margin="0,0,8,0">
+                            <Path Data="{StaticResource IconCheck}" Fill="#061810" Width="9" Height="9" Stretch="Uniform" />
+                        </Border>
+                        <TextBlock Text="Lần quét gần nhất: " FontSize="12.5" Foreground="#B5C7D8" />
+                        <TextBlock Text="{Binding LastScanDisplay}" FontSize="12.5" FontWeight="SemiBold" Foreground="#F8FAFC" />
+                    </StackPanel>
+                </StackPanel>
+            </Grid>
+        </Grid>
+    </Border>
+</UserControl>

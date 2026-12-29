@@ -26,7 +26,7 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
-                    <TextBox Grid.Column="0" Style="{StaticResource KryvnixTextBox}" Text="{Binding SearchQuery, UpdateSourceTrigger=PropertyChanged}" ToolTip="Tìm kiếm sự kiện theo tiêu đề hoặc mô tả..." />
+                    <TextBox Grid.Column="0" Style="{StaticResource KryvnixTextBox}" Text="{Binding SearchQuery, UpdateSourceTrigger=PropertyChanged}" Tag="Tìm kiếm sự kiện theo tiêu đề hoặc mô tả..." ToolTip="Tìm kiếm sự kiện theo tiêu đề hoặc mô tả..." />
                     <ComboBox Grid.Column="2" Style="{StaticResource KryvnixComboBox}" ItemsSource="{Binding TimeRangeOptions}" SelectedIndex="{Binding SelectedTimeRangeIndex, Mode=TwoWay}" />
                     <Button Grid.Column="4" Content="{Binding ViewModeButtonLabel}" Command="{Binding ToggleViewModeCommand}" Style="{StaticResource KryvnixSecondaryButton}" ToolTip="Chuyển đổi giữa giao diện Timeline và bảng lưới DataGrid" />
                     <Button Grid.Column="6" Content="Xuất CSV" Command="{Binding ExportCsvCommand}" Style="{StaticResource KryvnixSecondaryButton}" />
