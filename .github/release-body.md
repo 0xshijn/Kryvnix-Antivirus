@@ -7,9 +7,9 @@
 
 | Tệp | Dùng khi |
 |---|---|
-| `KryvnixAntivirus-Setup-v*-win-x64.exe` | Muốn cài đặt: có shortcut, gỡ cài đặt trong Settings |
-| `KryvnixAntivirus.exe` | Muốn chạy ngay, không cần cài (không cần cài .NET) |
-| `KryvnixAntivirus-v*-win-x64.zip` | Bản đầy đủ: app + Native Engine C++ + dữ liệu mẫu + README |
+| `KryvnixAntivirus-Setup-v*-win-x64.exe` | **Khuyên dùng — Bộ cài đặt Windows:** gọn nhẹ, **tự động kiểm tra, tải về và cài đặt các thư viện còn thiếu** (`.NET 10 Desktop Runtime x64` và `Visual C++ 2015–2022 Redistributable x64`), kèm Native Engine C++, bộ mẫu `demo/` & `samples/`, tài liệu `help/`, shortcut và gỡ cài đặt trong Settings |
+| `KryvnixAntivirus.exe` | Muốn chạy ngay, không cần cài (đã đóng gói sẵn `.NET 10`) |
+| `KryvnixAntivirus-v*-win-x64.zip` | Bản portable đầy đủ: app + Native Engine C++ + `demo/` + `samples/` + `help/` + README |
 | `SHA256SUMS.txt` | Mã băm SHA-256 để kiểm tra tệp tải về |
 
 **Thử nhanh:** mở app → trang **Quét** → bấm **"Tạo bộ mẫu & quét thử"**.

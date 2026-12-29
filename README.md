@@ -24,9 +24,9 @@ Vào trang **[Releases](https://github.com/0xshijn/Kryvnix-Antivirus/releases/la
 
 | Tệp | Dùng khi |
 |---|---|
-| `KryvnixAntivirus-Setup-v*-win-x64.exe` | Muốn cài đặt (có shortcut và gỡ cài đặt) |
-| `KryvnixAntivirus.exe` | Muốn chạy ngay, không cài |
-| `KryvnixAntivirus-v*-win-x64.zip` | Bản đầy đủ: app + Native Engine + dữ liệu mẫu |
+| `KryvnixAntivirus-Setup-v*-win-x64.exe` | **Khuyên dùng:** bộ cài đặt gọn nhẹ, tự động kiểm tra, tải về và cài đặt các thư viện còn thiếu (`.NET 10 Desktop Runtime x64`, `VC++ 2015–2022 Redistributable x64`), có shortcut và gỡ cài đặt |
+| `KryvnixAntivirus.exe` | Muốn chạy ngay, không cài (đã đóng gói sẵn `.NET 10`) |
+| `KryvnixAntivirus-v*-win-x64.zip` | Bản đầy đủ: app + Native Engine + `demo/` + `samples/` + `help/` |
 
 ---
 
@@ -670,12 +670,18 @@ git push origin v3.1.0
 
 ### Build thủ công
 
-- **Publish**:
+- **Publish bản portable (`self-contained`)**:
   ```powershell
   dotnet publish desktop/KryvnixAntivirus.Desktop/KryvnixAntivirus.Desktop.csproj -c Release -r win-x64 `
-    --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish/win-x64
+    --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o publish/win-x64
   ```
-- **Bộ cài đặt** — [installer/KryvnixAntivirus.iss](installer/KryvnixAntivirus.iss): publish như trên rồi chạy `iscc "/DMyAppVersion=3.1.0" installer\KryvnixAntivirus.iss`. Kết quả nằm trong `installer\output\`. Bộ cài kèm thư mục `samples\` và không ghi Registry.
+- **Bộ cài đặt tự tải thư viện còn thiếu** — [installer/KryvnixAntivirus.iss](installer/KryvnixAntivirus.iss):
+  ```powershell
+  dotnet publish desktop/KryvnixAntivirus.Desktop/KryvnixAntivirus.Desktop.csproj -c Release -r win-x64 `
+    --self-contained false -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish/win-x64-fdd
+  iscc "/DMyAppVersion=3.1.0" installer\KryvnixAntivirus.iss
+  ```
+  Kết quả nằm trong `installer\output\`. Bộ cài tự kiểm tra và tải từ Microsoft các thư viện còn thiếu (`.NET 10 Desktop Runtime x64`, `Visual C++ 2015–2022 Redistributable x64`), đóng bản cũ đang chạy, cài kèm `samples/`, `demo/` (không gồm `_src`), `help/` và `kryvnix_engine.exe`.
 
 ---
 

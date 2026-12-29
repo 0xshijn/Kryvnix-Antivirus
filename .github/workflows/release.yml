@@ -92,6 +92,16 @@ jobs:
           -p:Version=${{ steps.ver.outputs.version }}
           -o publish/win-x64
 
+      - name: Publish desktop app for installer (framework-dependent single file)
+        run: >
+          dotnet publish desktop/KryvnixAntivirus.Desktop/KryvnixAntivirus.Desktop.csproj
+          -c Release -r win-x64 --self-contained false
+          -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:DebugType=none -p:DebugSymbols=false
+          -p:Version=${{ steps.ver.outputs.version }}
+          -o publish/win-x64-fdd
+
       - name: Build installer (Inno Setup 6)
         run: |
           $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
@@ -100,7 +110,7 @@ jobs:
             choco install innosetup -y --no-progress
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
-          & $iscc "/DMyAppVersion=${{ steps.ver.outputs.version }}" installer/KryvnixAntivirus.iss
+          & $iscc "/DMyAppVersion=${{ steps.ver.outputs.version }}" "/DMyAppSourceDir=..\publish\win-x64-fdd" installer/KryvnixAntivirus.iss
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
       - name: Package release assets
@@ -110,10 +120,13 @@ jobs:
           $stage = "staging/$name"
           New-Item -ItemType Directory -Force $stage, release | Out-Null
 
-          # Ban portable day du: app + engine + du lieu mau + README
+          # Ban portable day du: app + engine + du lieu mau + demo + help + README
           Copy-Item publish/win-x64/KryvnixAntivirus.exe $stage
           Copy-Item engine/bin/kryvnix_engine.exe $stage
           Copy-Item samples "$stage/samples" -Recurse
+          New-Item -ItemType Directory -Force "$stage/demo" | Out-Null
+          Get-ChildItem demo -File | Copy-Item -Destination "$stage/demo"
+          Copy-Item help "$stage/help" -Recurse
           Copy-Item README.md $stage
           Compress-Archive -Path "$stage/*" -DestinationPath "release/$name.zip" -Force
 

@@ -25,7 +25,7 @@
                 </Border>
                 <StackPanel VerticalAlignment="Center">
                     <TextBlock x:Name="ProductTitleText" Text="Kryvnix Antivirus" FontSize="20" FontWeight="Bold" Foreground="#F8FAFC" />
-                    <TextBlock x:Name="VersionText" Text="Phiên bản 3.0.0" FontSize="12.5" Foreground="#4ADE80" Margin="0,2,0,0" />
+                    <TextBlock x:Name="VersionText" Text="Phiên bản 3.1.0" FontSize="12.5" Foreground="#4ADE80" Margin="0,2,0,0" />
                 </StackPanel>
             </StackPanel>
 
