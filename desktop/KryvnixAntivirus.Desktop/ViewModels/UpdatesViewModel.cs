@@ -16,7 +16,7 @@ public partial class UpdatesViewModel : ObservableObject
     [ObservableProperty] private string _databaseVersion = "v2025.01.15";
     [ObservableProperty] private long _totalSignatures;
     [ObservableProperty] private int _yaraRuleCount = LocalThreatAnalyzer.BuiltInRuleCount;
-    [ObservableProperty] private string _appVersion = "v2.0.0";
+    [ObservableProperty] private string _appVersion = $"v{typeof(UpdatesViewModel).Assembly.GetName().Version?.ToString(3)}";
     [ObservableProperty] private bool _hasPendingUpdate;
     [ObservableProperty] private bool _isUpdating;
     [ObservableProperty] private int _updateProgress;

@@ -27,12 +27,8 @@ public partial class ReportPreviewWindow : Window
         _builder = builder;
         _peReport = peReport;
 
-        ReportKindCombo.SelectedIndex = initialKind switch
-        {
-            SecurityReportKind.QuarantineAudit => 1,
-            SecurityReportKind.PeStaticAnalysis => 2,
-            _ => 0
-        };
+        // ComboBox items are listed in the same order as SecurityReportKind.
+        ReportKindCombo.SelectedIndex = (int)initialKind;
 
         Loaded += async (_, _) =>
         {
@@ -51,12 +47,10 @@ public partial class ReportPreviewWindow : Window
 
     private async Task GenerateCurrentReportAsync()
     {
-        var kind = ReportKindCombo.SelectedIndex switch
-        {
-            1 => SecurityReportKind.QuarantineAudit,
-            2 => SecurityReportKind.PeStaticAnalysis,
-            _ => SecurityReportKind.ExecutiveSummary
-        };
+        var kind = (SecurityReportKind)ReportKindCombo.SelectedIndex;
+        // These reports describe a current state or a single file, so the time range does not apply.
+        RangeCombo.IsEnabled = kind is not (SecurityReportKind.QuarantineAudit or SecurityReportKind.PeStaticAnalysis or SecurityReportKind.ProtectionConfig);
+        RangeCombo.Opacity = RangeCombo.IsEnabled ? 1 : 0.45;
 
         var range = RangeCombo.SelectedIndex switch
         {

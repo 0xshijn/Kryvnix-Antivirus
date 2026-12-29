@@ -36,6 +36,10 @@
                     <ComboBoxItem Content="Tổng hợp An ninh Hệ thống" IsSelected="True" />
                     <ComboBoxItem Content="Kiểm toán Khu Cách ly" />
                     <ComboBoxItem Content="Phân tích Tĩnh PE 7 Bước" />
+                    <ComboBoxItem Content="Lịch sử Quét" />
+                    <ComboBoxItem Content="Thống kê Mối đe dọa" />
+                    <ComboBoxItem Content="Nhật ký Hoạt động" />
+                    <ComboBoxItem Content="Cấu hình Bảo vệ &amp; Cập nhật" />
                 </ComboBox>
 
                 <ComboBox x:Name="RangeCombo" Grid.Column="4" Style="{StaticResource KryvnixComboBox}" SelectionChanged="Filter_SelectionChanged">
