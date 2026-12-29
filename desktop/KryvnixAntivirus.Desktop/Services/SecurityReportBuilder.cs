@@ -13,14 +13,18 @@ public enum SecurityReportKind
 {
     ExecutiveSummary,
     QuarantineAudit,
-    PeStaticAnalysis
+    PeStaticAnalysis,
+    ScanHistory,
+    ThreatStatistics,
+    ActivityLog,
+    ProtectionConfig
 }
 
 /// <summary>
 /// Builds structured printable A4 FlowDocument reports (Preview + PrintDialog) and HTML exports
 /// using live data queried through EF Core and local SQLite repositories (Chương 7 Report / Lab 09).
 /// </summary>
-public sealed class SecurityReportBuilder
+public sealed partial class SecurityReportBuilder
 {
     private readonly ILocalDatabaseService _db;
 
@@ -39,6 +43,10 @@ public sealed class SecurityReportBuilder
         {
             SecurityReportKind.QuarantineAudit => await BuildQuarantineReportAsync(ct),
             SecurityReportKind.PeStaticAnalysis when currentPeReport is not null => BuildPeReport(currentPeReport),
+            SecurityReportKind.ScanHistory => await BuildScanHistoryReportAsync(range, ct),
+            SecurityReportKind.ThreatStatistics => await BuildThreatStatisticsReportAsync(range, ct),
+            SecurityReportKind.ActivityLog => await BuildActivityLogReportAsync(range, ct),
+            SecurityReportKind.ProtectionConfig => await BuildProtectionConfigReportAsync(ct),
             _ => await BuildExecutiveSummaryReportAsync(range, ct)
         };
     }
@@ -362,8 +370,8 @@ public sealed class SecurityReportBuilder
     private static string FormatSize(long bytes)
     {
         if (bytes < 1024) return $"{bytes} B";
-        if (bytes < 1024 * 1024) return $"{bytes / 1024.0:0.1} KB";
-        if (bytes < 1024L * 1024 * 1024) return $"{bytes / (1024.0 * 1024):0.2} MB";
-        return $"{bytes / (1024.0 * 1024 * 1024):0.2} GB";
+        if (bytes < 1024 * 1024) return $"{bytes / 1024.0:0.0} KB";
+        if (bytes < 1024L * 1024 * 1024) return $"{bytes / (1024.0 * 1024):0.00} MB";
+        return $"{bytes / (1024.0 * 1024 * 1024):0.00} GB";
     }
 }

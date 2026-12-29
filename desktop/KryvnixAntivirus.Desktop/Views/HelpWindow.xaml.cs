@@ -42,7 +42,8 @@ public partial class HelpWindow : Window
 
         ("5. Lịch sử, Báo cáo Thống kê & In ấn",
             "• Trang Lịch sử hỗ trợ lọc khoảng ngày tùy chọn bằng DatePicker (truy vấn EF Core LINQ to Entities), chuyển đổi giữa Timeline và Bảng lưới DataGrid có sắp xếp cột.\n" +
-            "• Nhấn Ctrl+P hoặc nút 'Báo cáo & In' trên thanh tiêu đề để mở ReportPreviewWindow (FlowDocument): hỗ trợ xem trước trang A4, xuất HTML và in trực tiếp qua PrintDialog / Microsoft Print to PDF."),
+            "• Nhấn Ctrl+P hoặc nút 'Báo cáo & In' trên thanh tiêu đề để mở ReportPreviewWindow (FlowDocument): hỗ trợ xem trước trang A4, xuất HTML và in trực tiếp qua PrintDialog / Microsoft Print to PDF.\n" +
+            "• Có 7 mẫu báo cáo: Tổng hợp An ninh, Kiểm toán Khu Cách ly, Phân tích PE, Lịch sử Quét, Thống kê Mối đe dọa, Nhật ký Hoạt động, Cấu hình Bảo vệ & Cập nhật."),
 
         ("6. Cập nhật chữ ký Ed25519 & Cấu hình XML",
             "• Trang Cập nhật tải gói chữ ký SHA-256 và luật YARA từ Backend API, xác thực chữ ký số Ed25519 (ghim khóa TOFU) và lưu trong giao dịch SQLite.\n" +

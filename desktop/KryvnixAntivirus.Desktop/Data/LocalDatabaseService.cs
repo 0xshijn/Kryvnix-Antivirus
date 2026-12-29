@@ -617,7 +617,7 @@ public sealed class LocalDatabaseService : ILocalDatabaseService
         await tx.CommitAsync(ct);
     }
 
-    private static DateTime? GetRangeStart(TimeRangeFilter range) => range switch
+    internal static DateTime? GetRangeStart(TimeRangeFilter range) => range switch
     {
         TimeRangeFilter.Today => DateTime.Today,
         TimeRangeFilter.Last7Days => DateTime.Now.AddDays(-7),
