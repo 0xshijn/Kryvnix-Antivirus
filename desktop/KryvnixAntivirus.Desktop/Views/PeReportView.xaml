@@ -43,7 +43,7 @@
                         <Border Grid.Column="1" Background="#F59E0B" Opacity="0.88" />
                         <Border Grid.Column="2" Background="#EF4444" CornerRadius="0,5,5,0" Opacity="0.88" />
                     </Grid>
-                    <ProgressBar Style="{StaticResource KryvnixProgressBar}" Value="{Binding Report.RiskScore}" Maximum="100" Height="6" Margin="0,2,0,6" />
+                    <ProgressBar Style="{StaticResource KryvnixProgressBar}" Value="{Binding Report.RiskScore}" Foreground="{Binding Report.VerdictColorHex, Converter={StaticResource HexToBrush}}" Maximum="100" Height="6" Margin="0,2,0,6" />
 
                     <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
                         <TextBlock Text="{Binding Report.StrongCount, StringFormat='● Dấu hiệu Mạnh: {0}'}" FontSize="12" FontWeight="SemiBold" Foreground="#FCA5A5" Margin="0,0,16,0" />
