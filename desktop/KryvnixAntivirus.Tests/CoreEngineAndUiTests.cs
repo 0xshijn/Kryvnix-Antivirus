@@ -379,6 +379,34 @@ public sealed class CoreEngineAndUiTests : IDisposable
         Assert.False(string.IsNullOrWhiteSpace(report.ToMarkdownReport()));
     }
 
+    [Theory]
+    [InlineData(16u, 0xF0000000u, false)] // REPRO: TimeDateStamp is a content hash (reads as 2097), not a date
+    [InlineData(2u, 0xF0000000u, true)]   // CODEVIEW only: a 2097 build date really is abnormal
+    [InlineData(16u, 0u, true)]           // A wiped timestamp stays abnormal even with a REPRO entry
+    public async Task PeInspector_FutureTimestamp_IsAbnormalUnlessReproducibleBuild(uint debugType, uint timeDateStamp, bool expectedAbnormal)
+    {
+        await _db.InitializeAsync();
+        var inspector = new StaticPeInspectorService(_db);
+
+        // Section .text is mapped RVA 0x1000 -> file offset 0x400; the debug entry sits at its start
+        var debugEntry = new byte[28];
+        BitConverter.TryWriteBytes(debugEntry.AsSpan(12, 4), debugType);
+        var bytes = BuildSyntheticPe(
+            timeDateStamp,
+            sections: [(".text", 0x1000, 1024, 1024, 0x400, 0x60000020u)],
+            payloadAt0x400: debugEntry);
+
+        int debugDirectory = 0x80 + 24 + 112 + 6 * 8;
+        BitConverter.TryWriteBytes(bytes.AsSpan(debugDirectory, 4), 0x1000u);
+        BitConverter.TryWriteBytes(bytes.AsSpan(debugDirectory + 4, 4), 28u);
+
+        var report = await inspector.InspectBytesAsync("tool.exe", @"C:\Demo\tool.exe", bytes, isSigned: true);
+
+        Assert.True(report.Header.IsValidPe);
+        Assert.Equal(expectedAbnormal, report.Header.HasAbnormalCompileTime);
+        Assert.Equal(expectedAbnormal ? 1 : 0, report.WeakCount);
+    }
+
     [Fact]
     public async Task PeInspector_FakePdfExePackedUpx_ReturnsSuspiciousYellowVerdict()
     {

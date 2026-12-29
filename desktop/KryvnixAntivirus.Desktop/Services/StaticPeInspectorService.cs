@@ -877,7 +877,45 @@ public sealed partial class StaticPeInspectorService : IStaticPeInspectorService
             hdr.IsEntryPointAbnormal = true;
         }
 
+        // Tệp build tái lập (vd: tệp hệ thống Windows, .NET deterministic) ghi mã băm vào TimeDateStamp thay cho ngày thật nên không được coi là bất thường
+        if (timestamp != 0 && HasReproDebugEntry(data, optOffset, optHeaderSize, rawSpans))
+        {
+            hdr.CompileTimestampUtc = null;
+            hdr.HasAbnormalCompileTime = false;
+            hdr.CompileTimestampDisplay = "Không có (reproducible build)";
+        }
+
         return rawSpans;
+    }
+
+    /// <summary>
+    /// Kiểm tra Debug Directory (DataDirectory[6]) có mục IMAGE_DEBUG_TYPE_REPRO — dấu hiệu TimeDateStamp là mã băm nội dung, không phải ngày biên dịch.
+    /// </summary>
+    private static bool HasReproDebugEntry(byte[] data, int optOffset, ushort optHeaderSize, List<SectionRawSpan> sections)
+    {
+        const int DebugDirectoryIndex = 6;
+        const int DebugEntrySize = 28;
+        const uint ImageDebugTypeRepro = 16;
+
+        if (optOffset + 2 > data.Length) return false;
+        bool is64 = BitConverter.ToUInt16(data, optOffset) == 0x20B;
+        int dirRelative = (is64 ? 112 : 96) + DebugDirectoryIndex * 8;
+        int dirOffset = optOffset + dirRelative;
+        if (dirRelative + 8 > optHeaderSize || dirOffset + 8 > data.Length) return false;
+
+        uint debugRva = BitConverter.ToUInt32(data, dirOffset);
+        uint debugSize = BitConverter.ToUInt32(data, dirOffset + 4);
+        if (debugRva == 0 || !TryRvaToOffset(debugRva, sections, out int debugOffset) || debugOffset < 0) return false;
+
+        uint entryCount = Math.Min(debugSize / DebugEntrySize, 32);
+        for (int i = 0; i < entryCount; i++)
+        {
+            long entry = (long)debugOffset + i * DebugEntrySize;
+            if (entry + DebugEntrySize > data.Length) break;
+            if (BitConverter.ToUInt32(data, (int)entry + 12) == ImageDebugTypeRepro) return true;
+        }
+
+        return false;
     }
 
     /// <summary>
